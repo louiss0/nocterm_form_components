@@ -1,0 +1,135 @@
+# Nocterm Form Components v1 specification
+
+## 1. Goal
+
+V1 provides:
+
+1. reusable terminal field components built on Nocterm;
+2. a **single form** that presents all of its field components together; and
+3. a **paginated form** that presents fixed pages one at a time.
+
+Both form kinds gather the current values of their sibling field components by label and emit those values as one map when the user activates Submit. The consuming application validates and acts on that map.
+
+The same questionnaire should be demonstrable in a single form and in a paginated form.
+
+V1 does not implement fieldsets, nested field grouping, a separate scrolling-form architecture, conditional pages, or dynamic page order. It is not a validation framework.
+
+## 2. Field component contract
+
+Every field component is a class that can be mounted and used on its own, without a form.
+
+Each field component:
+
+- owns its editing state and current answer state;
+- has a required string **label**;
+- uses that label as the key under which its value appears in a form emission;
+- renders that label by default, so the map key is visible and understandable to the user;
+- exposes its current value for aggregation without requiring the parent to mirror or control the value;
+- may accept an initial value, but treats it as a seed rather than continuously controlled state;
+- handles only its local editing keys and does not turn ordinary editing keys into form navigation or submission.
+
+Labels are unique within a form. Duplicate labels are a configuration error because they cannot produce an unambiguous map.
+
+A field component does not need a form to be useful. A standalone component may maintain and display its own state even when no aggregation or submission exists.
+
+## 3. Form aggregation
+
+A form is composition plus aggregation. It arranges sibling field components, keeps track of which components belong to it, and reads their current values when it needs a map.
+
+The form does not own field values. It must not copy every edit into a parallel form-owned draft. Aggregation reads the values from the live component states.
+
+When a map is materialized:
+
+- each entry key is a field component label;
+- each entry value is that component's current value;
+- entries appear in deterministic form order;
+- all registered fields are included, including fields on inactive pages of a paginated form;
+- duplicate labels are rejected before aggregation.
+
+The implementation may use an internal registry of label/value readers, but that registry is not a second owner of the values.
+
+## 4. Submission emission
+
+Submit is an explicit user action.
+
+When Submit is activated, the form:
+
+1. materializes one fixed label-keyed map at that moment;
+2. emits that map to the consuming application through the form's submit callback;
+3. leaves validation, parsing decisions, error reporting, side effects, and closing behavior to the consuming application.
+
+Later edits do not mutate the emitted map. Collection values contributed by components should be immutable or defensively copied when the component type allows mutation.
+
+The form does not validate before emitting. It does not block submission because a value looks missing, malformed, or incomplete. Validity is the consuming application's decision.
+
+The form does not automatically close or navigate after emission. The application decides what happens next.
+
+## 5. Single form
+
+A single form presents all field components together in one unpaginated body.
+
+It provides:
+
+- deterministic field order;
+- focus traversal through the visible fields and actions;
+- one Submit action by default.
+
+A single form has no page model and no built-in validation gate. If its content is larger than the terminal, the host layout is responsible for scrolling or clipping.
+
+## 6. Paginated form
+
+A paginated form presents a fixed sequence of pages. Each page has a visible title and a deterministic set of field components.
+
+Pagination behavior:
+
+- only one page is active at a time;
+- Next moves forward one page;
+- Back moves backward one page and is unavailable on the first page;
+- Submit is available on the final page;
+- page changes do not validate, clear, emit, or transform values;
+- page order does not depend on answers;
+- inactive page values remain part of the form's aggregate state.
+
+All pages remain mounted so component state survives page changes. Inactive pages must not be visible, focusable, or keyboard-reachable. They may be zero-sized and clipped as in the architecture prototype, provided their component state is retained.
+
+A submission from the final page includes values from all pages, including pages the user never visited. Components supply their initial or default values in that case.
+
+## 7. Keyboard and focus
+
+Tab and Shift+Tab move through the currently visible focusable fields and actions in display order. In a paginated form, fields on inactive pages are skipped.
+
+When a form or page becomes active, focus starts on its first field. If a page has no fields, focus falls back to its first action.
+
+Enter or Space activates a focused action. Field components own their local editing keys. In multiline text, plain Enter inserts a newline rather than submitting or changing pages.
+
+Next, Back, and Submit are explicit focusable actions. V1 does not reserve global keyboard shortcuts for them.
+
+## 8. Component catalog
+
+Every catalog component follows the same standalone state-owning contract. V1 may implement the catalog incrementally, but the target families are:
+
+- text-like inputs: single-line text, multiline text, search, email, URL, telephone, password, and text with suggestions;
+- numeric inputs: numeric text, steppers, and ranges;
+- date/time inputs: date, month, week, time, and local date-time;
+- file inputs: typed paths and keyboard path pickers, in single or multiple selection modes;
+- color inputs: color text and keyboard palettes;
+- choice inputs: radio lists, compact single-selects, checkbox groups, and compact multi-selects;
+- boolean inputs: checkboxes, switches, and nullable yes/no fields.
+
+The map contains the component's current answer state, not a validation verdict. Text-centric components preserve the exact current text, including unfinished or malformed input, so the application can validate it. Controls whose interaction is intrinsically typed, such as choices, checkboxes, steppers, and ranges, emit their natural typed values.
+
+A custom field component can participate by following the same contract: it is a class, owns its state, has a unique label, exposes its current value, and does not require the form to own that value.
+
+## 9. Acceptance evidence
+
+The architecture is accepted when tests and a runnable example demonstrate that:
+
+- a field component works without any form;
+- a single form emits one label-keyed map;
+- sibling component values appear together in that map;
+- labels are unique or the configuration fails clearly;
+- the emitted map is fixed at submit activation;
+- a paginated form retains field state when moving backward and forward;
+- inactive pages cannot receive focus;
+- a final-page submission includes values from every page;
+- the form emits without performing validation.

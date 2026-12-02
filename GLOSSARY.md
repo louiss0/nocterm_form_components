@@ -1,0 +1,35 @@
+# Nocterm Form Components
+
+Reusable state-owned terminal field components and forms that emit label-keyed submission maps.
+
+## Language
+
+**Field component**:
+A standalone class that presents one prompt/control, owns its editing and answer state, and exposes its current value.
+
+**Label**:
+The unique string that identifies a field component within a form, appears as the component's default visible label, and becomes its key in the submission map.
+
+**Single form**:
+A form that presents all of its field components together in one unpaginated body.
+
+**Paginated form**:
+A form that presents a fixed sequence of pages one at a time while retaining the state of fields on inactive pages.
+
+**Page**:
+One screen in a paginated form, grouping the field components presented together.
+
+**Submission map**:
+The fixed label-keyed map emitted when Submit is activated. The consuming application validates and acts on it.
+
+**Consuming application**:
+The application embedding the form. It receives the submission map and owns validation, side effects, and acceptance or rejection behavior.
+
+**Option**:
+A possible answer in a choice field. It has a label shown to the user and an app-provided value that identifies the choice.
+
+**Single choice**:
+A field where at most one option can be selected.
+
+**Multiple choice**:
+A field where any number of options can be selected. Its answer preserves the order in which the user selected those options.
