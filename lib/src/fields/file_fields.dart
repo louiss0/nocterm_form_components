@@ -1,6 +1,806 @@
-/// File path field components.
+import 'dart:io';
+
+import 'package:nocterm/nocterm.dart';
+
+import '../core/field_shell.dart';
+import '../core/form_field.dart';
+
+/// The kind of filesystem entity a file field is intended to select.
+enum FileSelectionKind { file, directory, any }
+
+/// An immutable file path answer.
 ///
-/// Placeholder for the v1 component catalog: implementations arrive with
-/// the owning worker. This file exists so the public barrel export is
-/// stable and complete; see the implementation architecture note.
-library;
+/// The path is preserved exactly as typed or selected. The field never loads
+/// file contents and never silently rewrites the answer; [expectedKind] only
+/// records the selection kind configured by the consuming application.
+final class FilePathValue {
+  const FilePathValue(this.path, {this.expectedKind = FileSelectionKind.any});
+
+  /// The exact path string typed or selected by the user.
+  final String path;
+
+  /// The filesystem entity kind this path is intended to identify.
+  final FileSelectionKind expectedKind;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FilePathValue &&
+          other.path == path &&
+          other.expectedKind == expectedKind;
+
+  @override
+  int get hashCode => Object.hash(path, expectedKind);
+
+  @override
+  String toString() => path;
+}
+
+/// A standalone state-owning typed file path input.
+///
+/// Empty text means no path has been answered. Non-empty text is emitted as a
+/// [FilePathValue] exactly as typed, including unfinished or malformed input;
+/// validation belongs to the consuming application.
+class FilePathInput extends StatefulFormField {
+  const FilePathInput({
+    super.key,
+    required super.label,
+    super.standaloneFocused,
+    this.initialValue = '',
+    this.selectionKind = FileSelectionKind.any,
+    this.onChanged,
+    this.width = 48,
+  });
+
+  /// Initial exact path text. This seeds state rather than controlling it.
+  final String initialValue;
+
+  /// The kind of filesystem entity this input is intended to select.
+  final FileSelectionKind selectionKind;
+
+  /// Called when the answer changes.
+  final ValueChanged<FilePathValue?>? onChanged;
+
+  /// The visible editor width in terminal cells.
+  final double width;
+
+  @override
+  State<FilePathInput> createState() => FilePathInputState();
+}
+
+/// State for [FilePathInput].
+class FilePathInputState extends FormFieldState<FilePathInput> {
+  late final TextEditingController _controller = TextEditingController(
+    text: component.initialValue,
+  );
+
+  /// The exact current text.
+  String get text => _controller.text;
+
+  /// The current typed answer, or null when the text is empty.
+  FilePathValue? get value => text.isEmpty
+      ? null
+      : FilePathValue(text, expectedKind: component.selectionKind);
+
+  @override
+  Object? readValue() => value;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Component build(BuildContext context) {
+    final theme = TuiTheme.of(context);
+    return FieldShell(
+      label: component.label,
+      focused: isFocused,
+      child: TextField(
+        controller: _controller,
+        focused: isFocused,
+        width: component.width,
+        placeholder: 'path',
+        placeholderStyle: TextStyle(color: theme.outline),
+        style: TextStyle(color: theme.onSurface),
+        cursorColor: theme.primary,
+        selectionColor: theme.selectionColor,
+        onChanged: (_) {
+          setState(() {});
+          component.onChanged?.call(value);
+        },
+        decoration: InputDecoration(
+          border: BoxBorder.all(color: theme.outlineVariant),
+          focusedBorder: BoxBorder.all(
+            color: theme.primary,
+            style: BoxBorderStyle.bold,
+          ),
+          fillColor: theme.surface,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 1),
+        ),
+      ),
+    );
+  }
+}
+
+/// A standalone state-owning typed input for an ordered list of file paths.
+///
+/// Typing edits a draft. Enter adds a non-empty draft to the ordered answer
+/// list and clears the draft. Adding an equivalent path again is ignored;
+/// pressing Backspace with an empty draft removes the most recently added
+/// path. Paths are preserved exactly as typed and no file contents are read.
+class MultiFilePathInput extends StatefulFormField {
+  const MultiFilePathInput({
+    super.key,
+    required super.label,
+    super.standaloneFocused,
+    this.initialValues = const [],
+    this.selectionKind = FileSelectionKind.any,
+    this.onChanged,
+    this.width = 48,
+  });
+
+  /// Initial exact path strings. These seed state rather than controlling it.
+  final List<String> initialValues;
+
+  /// The kind of filesystem entity this input is intended to select.
+  final FileSelectionKind selectionKind;
+
+  /// Called when the ordered answer list changes.
+  final ValueChanged<List<FilePathValue>>? onChanged;
+
+  /// The visible draft editor width in terminal cells.
+  final double width;
+
+  @override
+  State<MultiFilePathInput> createState() => MultiFilePathInputState();
+}
+
+/// State for [MultiFilePathInput].
+class MultiFilePathInputState extends FormFieldState<MultiFilePathInput> {
+  late final TextEditingController _controller = TextEditingController();
+  late final List<String> _paths = _deduplicated(component.initialValues);
+
+  /// The exact current draft text.
+  String get draft => _controller.text;
+
+  /// The exact ordered path strings, defensively copied.
+  List<String> get paths => List.unmodifiable(_paths);
+
+  /// The current ordered path answers.
+  List<FilePathValue> get value => List.unmodifiable(
+    _paths.map(
+      (path) => FilePathValue(path, expectedKind: component.selectionKind),
+    ),
+  );
+
+  @override
+  Object? readValue() => value;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _addDraft() {
+    final path = _controller.text;
+    if (path.isEmpty) return;
+    final key = _pathEquivalenceKey(path);
+    if (_paths.any((existing) => _pathEquivalenceKey(existing) == key)) {
+      _controller.clear();
+      return;
+    }
+    setState(() {
+      _paths.add(path);
+      _controller.clear();
+    });
+    component.onChanged?.call(value);
+  }
+
+  void _removeLast() {
+    if (_paths.isEmpty) return;
+    setState(() => _paths.removeLast());
+    component.onChanged?.call(value);
+  }
+
+  bool _handleEditorKey(KeyboardEvent event) {
+    if (event.logicalKey == LogicalKey.enter) {
+      _addDraft();
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.backspace && _controller.text.isEmpty) {
+      _removeLast();
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  Component build(BuildContext context) {
+    final theme = TuiTheme.of(context);
+    return FieldShell(
+      label: component.label,
+      focused: isFocused,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _controller,
+            focused: isFocused,
+            width: component.width,
+            placeholder: 'path, Enter adds',
+            placeholderStyle: TextStyle(color: theme.outline),
+            style: TextStyle(color: theme.onSurface),
+            cursorColor: theme.primary,
+            selectionColor: theme.selectionColor,
+            onKeyEvent: _handleEditorKey,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              border: BoxBorder.all(color: theme.outlineVariant),
+              focusedBorder: BoxBorder.all(
+                color: theme.primary,
+                style: BoxBorderStyle.bold,
+              ),
+              fillColor: theme.surface,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 1),
+            ),
+          ),
+          for (var i = 0; i < _paths.length; i++)
+            Text(
+              '${i + 1}. ${_paths[i]}',
+              style: TextStyle(color: theme.onSurface),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          if (_paths.isEmpty)
+            Text('no paths selected', style: TextStyle(color: theme.outline)),
+        ],
+      ),
+    );
+  }
+}
+
+List<String> _deduplicated(Iterable<String> paths) {
+  final result = <String>[];
+  final seen = <String>{};
+  for (final path in paths) {
+    if (seen.add(_pathEquivalenceKey(path))) {
+      result.add(path);
+    }
+  }
+  return result;
+}
+
+String _pathEquivalenceKey(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  final driveMatch = RegExp(r'^[A-Za-z]:').firstMatch(normalized);
+  final drive = driveMatch?.group(0) ?? '';
+  final rest = drive.isEmpty ? normalized : normalized.substring(2);
+  final absolute = rest.startsWith('/') || normalized.startsWith('/');
+  final output = <String>[];
+  for (final segment in rest.split('/')) {
+    if (segment.isEmpty || segment == '.') continue;
+    if (segment == '..') {
+      if (output.isNotEmpty && output.last != '..') {
+        output.removeLast();
+      } else if (!absolute) {
+        output.add(segment);
+      }
+    } else {
+      output.add(segment);
+    }
+  }
+  var key =
+      drive +
+      (absolute ? '/' : '') +
+      output.join('/') +
+      (output.isEmpty && !absolute && drive.isEmpty ? '.' : '');
+  if (key.isEmpty && absolute) key = '/';
+  return Platform.isWindows ? key.toLowerCase() : key;
+}
+
+/// A standalone keyboard-browsable file path picker.
+///
+/// Enter opens directories and selects files. Space selects the highlighted
+/// file or directory when its kind is allowed. Backspace or ArrowLeft moves
+/// to the parent directory. The picker lists names only; it never loads file
+/// contents.
+class FilePickerInput extends StatefulFormField {
+  const FilePickerInput({
+    super.key,
+    required super.label,
+    super.standaloneFocused,
+    this.startDirectory = '.',
+    this.initialValue,
+    this.selectionKind = FileSelectionKind.any,
+    this.onChanged,
+    this.maxEntries = 7,
+    this.width = 52,
+  }) : assert(maxEntries > 0);
+
+  /// Directory in which browsing starts.
+  final String startDirectory;
+
+  /// Initial exact selected path. This seeds state rather than controlling it.
+  final String? initialValue;
+
+  /// The filesystem entity kinds that may be selected.
+  final FileSelectionKind selectionKind;
+
+  /// Called when the selection changes.
+  final ValueChanged<FilePathValue?>? onChanged;
+
+  /// Maximum entries shown for one directory.
+  final int maxEntries;
+
+  /// The visible picker width in terminal cells.
+  final double width;
+
+  @override
+  State<FilePickerInput> createState() => FilePickerInputState();
+}
+
+/// State for [FilePickerInput].
+class FilePickerInputState extends FormFieldState<FilePickerInput> {
+  late Directory _directory = Directory(component.startDirectory);
+  List<FileSystemEntity> _entries = [];
+  int _highlightedIndex = 0;
+  String? _selectedPath;
+  String? _listingError;
+
+  /// The directory currently being browsed.
+  String get currentDirectoryPath => _directory.path;
+
+  /// The exact selected path, or null when nothing is selected.
+  String? get selectedPath => _selectedPath;
+
+  /// The exact highlighted entry path, or null when the listing is empty.
+  String? get highlightedEntryPath => _entries.isEmpty
+      ? null
+      : _entries[_highlightedIndex.clamp(0, _entries.length - 1)].path;
+
+  /// The current selected answer.
+  FilePathValue? get value => _selectedPath == null
+      ? null
+      : FilePathValue(_selectedPath!, expectedKind: component.selectionKind);
+
+  @override
+  Object? readValue() => value;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPath = component.initialValue;
+    _loadEntries();
+  }
+
+  void _loadEntries() {
+    try {
+      final entries = _directory.listSync();
+      entries.sort((a, b) {
+        final aDirectory = a is Directory;
+        final bDirectory = b is Directory;
+        if (aDirectory != bDirectory) return aDirectory ? -1 : 1;
+        return a.path.toLowerCase().compareTo(b.path.toLowerCase());
+      });
+      _entries = entries.take(component.maxEntries).toList();
+      _highlightedIndex = 0;
+      _listingError = null;
+    } on FileSystemException {
+      _entries = [];
+      _highlightedIndex = 0;
+      _listingError = 'cannot list ${_directory.path}';
+    }
+  }
+
+  bool _canSelect(FileSystemEntity entity) {
+    if (entity is Directory) {
+      return component.selectionKind != FileSelectionKind.file;
+    }
+    if (entity is File) {
+      return component.selectionKind != FileSelectionKind.directory;
+    }
+    return component.selectionKind == FileSelectionKind.any;
+  }
+
+  void _select(FileSystemEntity entity) {
+    if (!_canSelect(entity)) return;
+    setState(() => _selectedPath = entity.path);
+    component.onChanged?.call(value);
+  }
+
+  void _openDirectory(Directory directory) {
+    setState(() {
+      _directory = directory;
+      _loadEntries();
+    });
+  }
+
+  void _openParent() {
+    setState(() {
+      _directory = _directory.parent;
+      _loadEntries();
+    });
+  }
+
+  bool _handleKey(KeyboardEvent event) {
+    if (event.logicalKey == LogicalKey.arrowUp ||
+        event.logicalKey == LogicalKey.arrowDown) {
+      if (_entries.isNotEmpty) {
+        final delta = event.logicalKey == LogicalKey.arrowDown ? 1 : -1;
+        setState(
+          () => _highlightedIndex =
+              (_highlightedIndex + delta + _entries.length) % _entries.length,
+        );
+      }
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.backspace ||
+        event.logicalKey == LogicalKey.arrowLeft) {
+      _openParent();
+      return true;
+    }
+    if (_entries.isEmpty) return false;
+    final entity = _entries[_highlightedIndex];
+    if (event.logicalKey == LogicalKey.space) {
+      _select(entity);
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.enter) {
+      if (entity is Directory) {
+        _openDirectory(entity);
+      } else {
+        _select(entity);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  Component build(BuildContext context) {
+    final theme = TuiTheme.of(context);
+    return FieldShell(
+      label: component.label,
+      focused: isFocused,
+      child: Focusable(
+        focused: isFocused,
+        onKeyEvent: _handleKey,
+        child: Container(
+          width: component.width,
+          decoration: BoxDecoration(
+            color: theme.surface,
+            border: BoxBorder.all(
+              color: isFocused ? theme.primary : theme.outlineVariant,
+              style: isFocused ? BoxBorderStyle.bold : BoxBorderStyle.rounded,
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'dir: ${_directory.path}',
+                style: TextStyle(color: theme.secondary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (_listingError != null)
+                Text(_listingError!, style: TextStyle(color: theme.error)),
+              if (_entries.isEmpty && _listingError == null)
+                Text('(no entries)', style: TextStyle(color: theme.outline)),
+              for (var i = 0; i < _entries.length; i++)
+                _PickerEntryLine(
+                  entity: _entries[i],
+                  highlighted: isFocused && i == _highlightedIndex,
+                  selectable: _canSelect(_entries[i]),
+                  selected:
+                      _selectedPath != null &&
+                      _pathEquivalenceKey(_selectedPath!) ==
+                          _pathEquivalenceKey(_entries[i].path),
+                ),
+              Text(
+                _selectedPath == null
+                    ? 'selected: none'
+                    : 'selected: $_selectedPath',
+                style: TextStyle(color: theme.onSurface),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                'Enter open/select • Space select • Backspace parent',
+                style: TextStyle(color: theme.outline),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PickerEntryLine extends StatelessComponent {
+  const _PickerEntryLine({
+    required this.entity,
+    required this.highlighted,
+    required this.selectable,
+    this.selected = false,
+  });
+
+  final FileSystemEntity entity;
+  final bool highlighted;
+  final bool selectable;
+  final bool selected;
+
+  @override
+  Component build(BuildContext context) {
+    final theme = TuiTheme.of(context);
+    final directory = entity is Directory;
+    final color = !selectable
+        ? theme.outline
+        : highlighted
+        ? theme.primary
+        : theme.onSurface;
+    return Text(
+      '${highlighted ? '>' : ' '} ${selected ? '[x]' : '[ ]'} ${directory ? '/' : ' '} ${_displayName(entity.path)}',
+      style: TextStyle(
+        color: color,
+        fontWeight: highlighted ? FontWeight.bold : FontWeight.normal,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+String _displayName(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  final segments = normalized.split('/').where((part) => part.isNotEmpty);
+  return segments.isEmpty ? normalized : segments.last;
+}
+
+/// A standalone keyboard-browsable picker for an ordered list of paths.
+///
+/// Enter opens directories and adds selectable files. Space toggles the
+/// highlighted file or directory when its kind is allowed. Backspace or
+/// ArrowLeft moves to the parent directory. Selection order is preserved,
+/// equivalent paths are deduplicated, and file contents are never loaded.
+class MultiFilePickerInput extends StatefulFormField {
+  const MultiFilePickerInput({
+    super.key,
+    required super.label,
+    super.standaloneFocused,
+    this.startDirectory = '.',
+    this.initialValues = const [],
+    this.selectionKind = FileSelectionKind.any,
+    this.onChanged,
+    this.maxEntries = 7,
+    this.width = 52,
+  }) : assert(maxEntries > 0);
+
+  /// Directory in which browsing starts.
+  final String startDirectory;
+
+  /// Initial exact selected paths. These seed state rather than controlling it.
+  final List<String> initialValues;
+
+  /// The filesystem entity kinds that may be selected.
+  final FileSelectionKind selectionKind;
+
+  /// Called when the ordered selection changes.
+  final ValueChanged<List<FilePathValue>>? onChanged;
+
+  /// Maximum entries shown for one directory.
+  final int maxEntries;
+
+  /// The visible picker width in terminal cells.
+  final double width;
+
+  @override
+  State<MultiFilePickerInput> createState() => MultiFilePickerInputState();
+}
+
+/// State for [MultiFilePickerInput].
+class MultiFilePickerInputState extends FormFieldState<MultiFilePickerInput> {
+  late Directory _directory = Directory(component.startDirectory);
+  List<FileSystemEntity> _entries = [];
+  int _highlightedIndex = 0;
+  late List<String> _selectedPaths;
+  String? _listingError;
+
+  /// The directory currently being browsed.
+  String get currentDirectoryPath => _directory.path;
+
+  /// The exact ordered selected path strings, defensively copied.
+  List<String> get paths => List.unmodifiable(_selectedPaths);
+
+  /// The current ordered selected answers.
+  List<FilePathValue> get value => List.unmodifiable(
+    _selectedPaths.map(
+      (path) => FilePathValue(path, expectedKind: component.selectionKind),
+    ),
+  );
+
+  @override
+  Object? readValue() => value;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPaths = _deduplicated(component.initialValues);
+    _loadEntries();
+  }
+
+  void _loadEntries() {
+    try {
+      final entries = _directory.listSync();
+      entries.sort((a, b) {
+        final aDirectory = a is Directory;
+        final bDirectory = b is Directory;
+        if (aDirectory != bDirectory) return aDirectory ? -1 : 1;
+        return a.path.toLowerCase().compareTo(b.path.toLowerCase());
+      });
+      _entries = entries.take(component.maxEntries).toList();
+      _highlightedIndex = 0;
+      _listingError = null;
+    } on FileSystemException {
+      _entries = [];
+      _highlightedIndex = 0;
+      _listingError = 'cannot list ${_directory.path}';
+    }
+  }
+
+  bool _canSelect(FileSystemEntity entity) {
+    if (entity is Directory) {
+      return component.selectionKind != FileSelectionKind.file;
+    }
+    if (entity is File) {
+      return component.selectionKind != FileSelectionKind.directory;
+    }
+    return component.selectionKind == FileSelectionKind.any;
+  }
+
+  bool _isSelected(String path) {
+    final key = _pathEquivalenceKey(path);
+    return _selectedPaths.any(
+      (selected) => _pathEquivalenceKey(selected) == key,
+    );
+  }
+
+  void _add(FileSystemEntity entity) {
+    if (!_canSelect(entity) || _isSelected(entity.path)) return;
+    setState(() => _selectedPaths.add(entity.path));
+    component.onChanged?.call(value);
+  }
+
+  void _toggle(FileSystemEntity entity) {
+    if (!_canSelect(entity)) return;
+    final key = _pathEquivalenceKey(entity.path);
+    final index = _selectedPaths.indexWhere(
+      (selected) => _pathEquivalenceKey(selected) == key,
+    );
+    setState(() {
+      if (index == -1) {
+        _selectedPaths.add(entity.path);
+      } else {
+        _selectedPaths.removeAt(index);
+      }
+    });
+    component.onChanged?.call(value);
+  }
+
+  void _openDirectory(Directory directory) {
+    setState(() {
+      _directory = directory;
+      _loadEntries();
+    });
+  }
+
+  void _openParent() {
+    setState(() {
+      _directory = _directory.parent;
+      _loadEntries();
+    });
+  }
+
+  bool _handleKey(KeyboardEvent event) {
+    if (event.logicalKey == LogicalKey.arrowUp ||
+        event.logicalKey == LogicalKey.arrowDown) {
+      if (_entries.isNotEmpty) {
+        final delta = event.logicalKey == LogicalKey.arrowDown ? 1 : -1;
+        setState(
+          () => _highlightedIndex =
+              (_highlightedIndex + delta + _entries.length) % _entries.length,
+        );
+      }
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.backspace ||
+        event.logicalKey == LogicalKey.arrowLeft) {
+      _openParent();
+      return true;
+    }
+    if (_entries.isEmpty) return false;
+    final entity = _entries[_highlightedIndex];
+    if (event.logicalKey == LogicalKey.space) {
+      _toggle(entity);
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.enter) {
+      if (entity is Directory) {
+        _openDirectory(entity);
+      } else {
+        _add(entity);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  Component build(BuildContext context) {
+    final theme = TuiTheme.of(context);
+    return FieldShell(
+      label: component.label,
+      focused: isFocused,
+      child: Focusable(
+        focused: isFocused,
+        onKeyEvent: _handleKey,
+        child: Container(
+          width: component.width,
+          decoration: BoxDecoration(
+            color: theme.surface,
+            border: BoxBorder.all(
+              color: isFocused ? theme.primary : theme.outlineVariant,
+              style: isFocused ? BoxBorderStyle.bold : BoxBorderStyle.rounded,
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'dir: ${_directory.path}',
+                style: TextStyle(color: theme.secondary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (_listingError != null)
+                Text(_listingError!, style: TextStyle(color: theme.error)),
+              if (_entries.isEmpty && _listingError == null)
+                Text('(no entries)', style: TextStyle(color: theme.outline)),
+              for (var i = 0; i < _entries.length; i++)
+                _PickerEntryLine(
+                  entity: _entries[i],
+                  highlighted: isFocused && i == _highlightedIndex,
+                  selectable: _canSelect(_entries[i]),
+                  selected: _isSelected(_entries[i].path),
+                ),
+              Text(
+                'selected: ${_selectedPaths.length}',
+                style: TextStyle(color: theme.onSurface),
+              ),
+              for (var i = 0; i < _selectedPaths.length; i++)
+                Text(
+                  '${i + 1}. ${_selectedPaths[i]}',
+                  style: TextStyle(color: theme.onSurface),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              Text(
+                'Enter open/add • Space toggle • Backspace parent',
+                style: TextStyle(color: theme.outline),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
