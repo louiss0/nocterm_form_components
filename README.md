@@ -1,39 +1,80 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# Nocterm Form Components
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
+Reusable terminal field components and form composition for [Nocterm](https://pub.dev/packages/nocterm).
 
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/tools/pub/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
-
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
+Field components own their own editing and answer state. Forms arrange those fields, aggregate their current values by label, and emit one fixed submission map when Submit is activated. The package intentionally does not validate answers; validation and side effects belong to the consuming application.
 
 ## Features
 
-TODO: List what your package can do. Maybe include images, gifs, or videos.
-
-## Getting started
-
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
+- Standalone state-owning field components for text, numbers, dates and times, files, colors, choices, and booleans.
+- `SingleForm` for presenting all fields together.
+- `PaginatedForm` for fixed page sequences whose inactive fields retain state without receiving focus.
+- Deterministic label-keyed submission maps that include every registered field.
+- Presentation helpers such as sections, frames, notes, labels, and help text.
 
 ## Usage
 
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
-
 ```dart
-const like = 'sample';
+import 'package:nocterm/nocterm.dart';
+import 'package:nocterm_form_components/nocterm_form_components.dart';
+
+Future<void> main() async {
+  Map<String, Object?>? submission;
+
+  await runApp(
+    NoctermApp(
+      title: 'Example form',
+      child: SingleForm(
+        onSubmit: (values) {
+          submission = values;
+          shutdownApp();
+        },
+        children: const [
+          TextInput(label: 'name'),
+          CheckboxField(label: 'subscribe'),
+        ],
+      ),
+    ),
+  );
+
+  // Validate and act on the fixed label-keyed map here.
+  print(submission);
+}
 ```
 
-## Additional information
+A paginated form uses the same field components inside fixed pages:
 
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.
+```dart
+PaginatedForm(
+  onSubmit: (values) {
+    // Handle the complete label-keyed map.
+  },
+  pages: const [
+    FormPage(
+      title: 'Profile',
+      children: [TextInput(label: 'name')],
+    ),
+    FormPage(
+      title: 'Contact',
+      children: [EmailInput(label: 'email')],
+    ),
+  ],
+)
+```
+
+Labels must be unique within a form. Later edits do not mutate an already emitted submission map.
+
+## Examples
+
+Run the minimal example:
+
+```sh
+dart run example/nocterm_form_components_example.dart
+```
+
+Run the same developer questionnaire in either form presentation:
+
+```sh
+dart run example/questionnaire_example.dart single
+dart run example/questionnaire_example.dart paginated
+```
