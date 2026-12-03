@@ -3,6 +3,61 @@ import 'package:nocterm/nocterm.dart';
 import '../core/field_shell.dart';
 import '../core/form_field.dart';
 
+/// Shared strict-boolean toggle state, activation, and focus presentation.
+abstract class _StrictBooleanFieldState<C extends StatefulFormField>
+    extends FormFieldState<C> {
+  late final _StrictBooleanToggle _toggle = _StrictBooleanToggle(initialValue);
+
+  bool get initialValue;
+  String get truePresentation;
+  String get falsePresentation;
+
+  /// The current strict boolean answer.
+  bool get value => _toggle.value;
+
+  @override
+  bool readValue() => _toggle.value;
+
+  bool handleToggleKey(KeyboardEvent event) {
+    if (event.logicalKey == LogicalKey.enter ||
+        event.logicalKey == LogicalKey.space) {
+      setState(_toggle.toggle);
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  Component build(BuildContext context) {
+    final theme = TuiTheme.of(context);
+    return FieldShell(
+      label: component.label,
+      focused: isFocused,
+      child: Focusable(
+        focused: isFocused,
+        onKeyEvent: handleToggleKey,
+        child: Text(
+          _toggle.value ? truePresentation : falsePresentation,
+          style: TextStyle(
+            color: isFocused ? theme.primary : theme.onSurface,
+            fontWeight: isFocused ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final class _StrictBooleanToggle {
+  _StrictBooleanToggle(this.value);
+
+  bool value;
+
+  void toggle() {
+    value = !value;
+  }
+}
+
 /// A standalone strict-boolean checkbox field.
 ///
 /// Checkbox answers are always true or false and default to false. Enter or
@@ -23,43 +78,15 @@ class CheckboxField extends StatefulFormField {
 }
 
 /// Public state for [CheckboxField].
-class CheckboxFieldState extends FormFieldState<CheckboxField> {
-  late bool _value = component.initialValue;
-
-  /// The current strict boolean answer.
-  bool get value => _value;
+class CheckboxFieldState extends _StrictBooleanFieldState<CheckboxField> {
+  @override
+  bool get initialValue => component.initialValue;
 
   @override
-  bool readValue() => _value;
-
-  bool _handleKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.enter ||
-        event.logicalKey == LogicalKey.space) {
-      setState(() => _value = !_value);
-      return true;
-    }
-    return false;
-  }
+  String get truePresentation => '[x] checked';
 
   @override
-  Component build(BuildContext context) {
-    final theme = TuiTheme.of(context);
-    return FieldShell(
-      label: component.label,
-      focused: isFocused,
-      child: Focusable(
-        focused: isFocused,
-        onKeyEvent: _handleKey,
-        child: Text(
-          '[${_value ? 'x' : ' '}] ${_value ? 'checked' : 'unchecked'}',
-          style: TextStyle(
-            color: isFocused ? theme.primary : theme.onSurface,
-            fontWeight: isFocused ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-      ),
-    );
-  }
+  String get falsePresentation => '[ ] unchecked';
 }
 
 /// A strict-boolean switch field.
@@ -82,43 +109,15 @@ class SwitchField extends StatefulFormField {
 }
 
 /// Public state for [SwitchField].
-class SwitchFieldState extends FormFieldState<SwitchField> {
-  late bool _value = component.initialValue;
-
-  /// The current strict boolean answer.
-  bool get value => _value;
+class SwitchFieldState extends _StrictBooleanFieldState<SwitchField> {
+  @override
+  bool get initialValue => component.initialValue;
 
   @override
-  bool readValue() => _value;
-
-  bool _handleKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.enter ||
-        event.logicalKey == LogicalKey.space) {
-      setState(() => _value = !_value);
-      return true;
-    }
-    return false;
-  }
+  String get truePresentation => '[on ] enabled';
 
   @override
-  Component build(BuildContext context) {
-    final theme = TuiTheme.of(context);
-    return FieldShell(
-      label: component.label,
-      focused: isFocused,
-      child: Focusable(
-        focused: isFocused,
-        onKeyEvent: _handleKey,
-        child: Text(
-          '${_value ? '[on ]' : '[off]'} ${_value ? 'enabled' : 'disabled'}',
-          style: TextStyle(
-            color: isFocused ? theme.primary : theme.onSurface,
-            fontWeight: isFocused ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-      ),
-    );
-  }
+  String get falsePresentation => '[off] disabled';
 }
 
 /// A nullable yes/no answer field.

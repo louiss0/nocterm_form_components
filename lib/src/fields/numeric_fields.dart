@@ -219,21 +219,16 @@ class IntegerStepperFieldState extends FormFieldState<IntegerStepperField> {
   Object? readValue() => _value;
 
   int get _base => component.minimum ?? 0;
-  int get _pageStep => component.pageStep ?? component.step * 10;
+  int get _pageStep =>
+      _pageStepOrDefault(component.step, component.pageStep).toInt();
 
   int _normalizeInitial() {
     final seed = component.initialValue ?? component.minimum ?? 0;
     return _clampInt(_snapInt(seed, component.step, _base));
   }
 
-  int _clampInt(int value) {
-    var result = value;
-    final minimum = component.minimum;
-    final maximum = component.maximum;
-    if (minimum != null && result < minimum) result = minimum;
-    if (maximum != null && result > maximum) result = maximum;
-    return result;
-  }
+  int _clampInt(int value) =>
+      _clampNumber(value, component.minimum, component.maximum).toInt();
 
   void _setValue(int value) {
     final next = _clampInt(_snapInt(value, component.step, _base));
@@ -243,33 +238,18 @@ class IntegerStepperFieldState extends FormFieldState<IntegerStepperField> {
   }
 
   bool _handleKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.arrowUp ||
-        event.logicalKey == LogicalKey.arrowRight) {
-      _setValue(_value + component.step);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.arrowDown ||
-        event.logicalKey == LogicalKey.arrowLeft) {
-      _setValue(_value - component.step);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.pageUp) {
-      _setValue(_value + _pageStep);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.pageDown) {
-      _setValue(_value - _pageStep);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.home && component.minimum != null) {
-      _setValue(component.minimum!);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.end && component.maximum != null) {
-      _setValue(component.maximum!);
-      return true;
-    }
-    return false;
+    final target = _stepperTargetForKey(
+      event,
+      current: _value,
+      step: component.step,
+      pageStep: _pageStep,
+      minimum: component.minimum,
+      maximum: component.maximum,
+      snap: (value) => _snapInt(value.round(), component.step, _base),
+    );
+    if (target == null) return false;
+    _setValue(target.toInt());
+    return true;
   }
 
   @override
@@ -281,12 +261,10 @@ class IntegerStepperFieldState extends FormFieldState<IntegerStepperField> {
       child: Focusable(
         focused: isFocused,
         onKeyEvent: _handleKey,
-        child: Text(
+        child: _focusedNumericText(
           '< $_value >',
-          style: TextStyle(
-            color: isFocused ? theme.primary : theme.onSurface,
-            fontWeight: isFocused ? FontWeight.bold : FontWeight.normal,
-          ),
+          focused: isFocused,
+          theme: theme,
         ),
       ),
     );
@@ -348,21 +326,16 @@ class DecimalStepperFieldState extends FormFieldState<DecimalStepperField> {
   Object? readValue() => _value;
 
   double get _base => component.minimum ?? 0;
-  double get _pageStep => component.pageStep ?? component.step * 10;
+  double get _pageStep =>
+      _pageStepOrDefault(component.step, component.pageStep).toDouble();
 
   double _normalizeInitial() {
     final seed = component.initialValue ?? component.minimum ?? 0.0;
     return _clampDouble(_snapDouble(seed, component.step, _base));
   }
 
-  double _clampDouble(double value) {
-    var result = value;
-    final minimum = component.minimum;
-    final maximum = component.maximum;
-    if (minimum != null && result < minimum) result = minimum;
-    if (maximum != null && result > maximum) result = maximum;
-    return result;
-  }
+  double _clampDouble(double value) =>
+      _clampNumber(value, component.minimum, component.maximum).toDouble();
 
   void _setValue(double value) {
     final next = _clampDouble(_snapDouble(value, component.step, _base));
@@ -371,40 +344,19 @@ class DecimalStepperFieldState extends FormFieldState<DecimalStepperField> {
     }
   }
 
-  void _adjust(int direction, double amount) {
-    final aligned = _snapDouble(_value, component.step, _base);
-    final target = aligned + direction * amount;
-    _setValue(target);
-  }
-
   bool _handleKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.arrowUp ||
-        event.logicalKey == LogicalKey.arrowRight) {
-      _adjust(1, component.step);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.arrowDown ||
-        event.logicalKey == LogicalKey.arrowLeft) {
-      _adjust(-1, component.step);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.pageUp) {
-      _adjust(1, _pageStep);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.pageDown) {
-      _adjust(-1, _pageStep);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.home && component.minimum != null) {
-      _setValue(component.minimum!);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.end && component.maximum != null) {
-      _setValue(component.maximum!);
-      return true;
-    }
-    return false;
+    final target = _stepperTargetForKey(
+      event,
+      current: _value,
+      step: component.step,
+      pageStep: _pageStep,
+      minimum: component.minimum,
+      maximum: component.maximum,
+      snap: (value) => _snapDouble(value.toDouble(), component.step, _base),
+    );
+    if (target == null) return false;
+    _setValue(target.toDouble());
+    return true;
   }
 
   @override
@@ -416,12 +368,10 @@ class DecimalStepperFieldState extends FormFieldState<DecimalStepperField> {
       child: Focusable(
         focused: isFocused,
         onKeyEvent: _handleKey,
-        child: Text(
+        child: _focusedNumericText(
           '< $displayText >',
-          style: TextStyle(
-            color: isFocused ? theme.primary : theme.onSurface,
-            fontWeight: isFocused ? FontWeight.bold : FontWeight.normal,
-          ),
+          focused: isFocused,
+          theme: theme,
         ),
       ),
     );
@@ -484,7 +434,8 @@ class IntegerRangeFieldState extends FormFieldState<IntegerRangeField> {
   @override
   Object? readValue() => _value;
 
-  int get _pageStep => component.pageStep ?? component.step * 10;
+  int get _pageStep =>
+      _pageStepOrDefault(component.step, component.pageStep).toInt();
 
   int _snapInt(int value) {
     final units = ((value - component.minimum) / component.step).round();
@@ -502,33 +453,17 @@ class IntegerRangeFieldState extends FormFieldState<IntegerRangeField> {
   }
 
   bool _handleKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.arrowRight) {
-      _setValue(_value + component.step);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.arrowLeft) {
-      _setValue(_value - component.step);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.arrowUp ||
-        event.logicalKey == LogicalKey.pageUp) {
-      _setValue(_value + _pageStep);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.arrowDown ||
-        event.logicalKey == LogicalKey.pageDown) {
-      _setValue(_value - _pageStep);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.home) {
-      _setValue(component.minimum);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.end) {
-      _setValue(component.maximum);
-      return true;
-    }
-    return false;
+    final target = _rangeTargetForKey(
+      event,
+      current: _value,
+      step: component.step,
+      pageStep: _pageStep,
+      minimum: component.minimum,
+      maximum: component.maximum,
+    );
+    if (target == null) return false;
+    _setValue(target.toInt());
+    return true;
   }
 
   @override
@@ -546,12 +481,10 @@ class IntegerRangeFieldState extends FormFieldState<IntegerRangeField> {
       child: Focusable(
         focused: isFocused,
         onKeyEvent: _handleKey,
-        child: Text(
+        child: _focusedNumericText(
           '$track $_value',
-          style: TextStyle(
-            color: isFocused ? theme.primary : theme.onSurface,
-            fontWeight: isFocused ? FontWeight.bold : FontWeight.normal,
-          ),
+          focused: isFocused,
+          theme: theme,
         ),
       ),
     );
@@ -620,7 +553,8 @@ class DecimalRangeFieldState extends FormFieldState<DecimalRangeField> {
   @override
   Object? readValue() => _value;
 
-  double get _pageStep => component.pageStep ?? component.step * 10;
+  double get _pageStep =>
+      _pageStepOrDefault(component.step, component.pageStep).toDouble();
 
   double _clampDouble(double value) =>
       value.clamp(component.minimum, component.maximum).toDouble();
@@ -635,33 +569,17 @@ class DecimalRangeFieldState extends FormFieldState<DecimalRangeField> {
   }
 
   bool _handleKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.arrowRight) {
-      _setValue(_value + component.step);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.arrowLeft) {
-      _setValue(_value - component.step);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.arrowUp ||
-        event.logicalKey == LogicalKey.pageUp) {
-      _setValue(_value + _pageStep);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.arrowDown ||
-        event.logicalKey == LogicalKey.pageDown) {
-      _setValue(_value - _pageStep);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.home) {
-      _setValue(component.minimum);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.end) {
-      _setValue(component.maximum);
-      return true;
-    }
-    return false;
+    final target = _rangeTargetForKey(
+      event,
+      current: _value,
+      step: component.step,
+      pageStep: _pageStep,
+      minimum: component.minimum,
+      maximum: component.maximum,
+    );
+    if (target == null) return false;
+    _setValue(target.toDouble());
+    return true;
   }
 
   @override
@@ -679,16 +597,85 @@ class DecimalRangeFieldState extends FormFieldState<DecimalRangeField> {
       child: Focusable(
         focused: isFocused,
         onKeyEvent: _handleKey,
-        child: Text(
+        child: _focusedNumericText(
           '$track $displayText',
-          style: TextStyle(
-            color: isFocused ? theme.primary : theme.onSurface,
-            fontWeight: isFocused ? FontWeight.bold : FontWeight.normal,
-          ),
+          focused: isFocused,
+          theme: theme,
         ),
       ),
     );
   }
+}
+
+num _pageStepOrDefault(num step, num? pageStep) => pageStep ?? step * 10;
+
+num? _stepperTargetForKey(
+  KeyboardEvent event, {
+  required num current,
+  required num step,
+  required num pageStep,
+  required num? minimum,
+  required num? maximum,
+  required num Function(num value) snap,
+}) {
+  num? direction;
+  var amount = step;
+  if (event.logicalKey == LogicalKey.arrowUp ||
+      event.logicalKey == LogicalKey.arrowRight) {
+    direction = 1;
+  } else if (event.logicalKey == LogicalKey.arrowDown ||
+      event.logicalKey == LogicalKey.arrowLeft) {
+    direction = -1;
+  } else if (event.logicalKey == LogicalKey.pageUp) {
+    direction = 1;
+    amount = pageStep;
+  } else if (event.logicalKey == LogicalKey.pageDown) {
+    direction = -1;
+    amount = pageStep;
+  } else if (event.logicalKey == LogicalKey.home && minimum != null) {
+    return minimum;
+  } else if (event.logicalKey == LogicalKey.end && maximum != null) {
+    return maximum;
+  }
+  if (direction == null) return null;
+  return snap(current) + direction * amount;
+}
+
+num? _rangeTargetForKey(
+  KeyboardEvent event, {
+  required num current,
+  required num step,
+  required num pageStep,
+  required num minimum,
+  required num maximum,
+}) {
+  if (event.logicalKey == LogicalKey.arrowRight) return current + step;
+  if (event.logicalKey == LogicalKey.arrowLeft) return current - step;
+  if (event.logicalKey == LogicalKey.arrowUp ||
+      event.logicalKey == LogicalKey.pageUp) {
+    return current + pageStep;
+  }
+  if (event.logicalKey == LogicalKey.arrowDown ||
+      event.logicalKey == LogicalKey.pageDown) {
+    return current - pageStep;
+  }
+  if (event.logicalKey == LogicalKey.home) return minimum;
+  if (event.logicalKey == LogicalKey.end) return maximum;
+  return null;
+}
+
+Text _focusedNumericText(
+  String text, {
+  required bool focused,
+  required TuiThemeData theme,
+}) {
+  return Text(
+    text,
+    style: TextStyle(
+      color: focused ? theme.primary : theme.onSurface,
+      fontWeight: focused ? FontWeight.bold : FontWeight.normal,
+    ),
+  );
 }
 
 int _snapInt(int value, int step, int base) {

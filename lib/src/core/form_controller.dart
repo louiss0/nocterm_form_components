@@ -36,20 +36,13 @@ class FormController implements Listenable {
       );
     }
     return _addParticipant(
-      _Participant(
-        label: label,
-        readValue: readValue,
-        pageIndex: pageIndex,
-        isAction: false,
-      ),
+      _Participant(label: label, readValue: readValue, pageIndex: pageIndex),
     );
   }
 
   /// Registers a focusable action that contributes no answer entry.
   int registerAction({int? pageIndex}) {
-    return _addParticipant(
-      _Participant(pageIndex: pageIndex, isAction: true),
-    );
+    return _addParticipant(_Participant(pageIndex: pageIndex));
   }
 
   int _addParticipant(_Participant participant) {
@@ -172,15 +165,9 @@ class FormController implements Listenable {
 }
 
 class _Participant {
-  _Participant({
-    this.label,
-    this.readValue,
-    this.pageIndex,
-    required this.isAction,
-  });
+  _Participant({this.label, this.readValue, this.pageIndex});
 
   final String? label;
   final Object? Function()? readValue;
   final int? pageIndex;
-  final bool isAction;
 }

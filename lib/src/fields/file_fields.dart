@@ -301,6 +301,220 @@ String _pathEquivalenceKey(String path) {
   return Platform.isWindows ? key.toLowerCase() : key;
 }
 
+/// Shared directory browser state for keyboard file pickers.
+///
+/// The browser retains the complete sorted listing internally but exposes a
+/// bounded visible window. Highlight movement is over the complete listing,
+/// so entries beyond the first window remain keyboard-reachable without
+/// rendering an unbounded directory.
+final class _FileBrowser {
+  _FileBrowser({
+    required String startDirectory,
+    required this.selectionKind,
+    required this.maxEntries,
+  }) : directory = Directory(startDirectory) {
+    loadEntries();
+  }
+
+  Directory directory;
+  final FileSelectionKind selectionKind;
+  final int maxEntries;
+  List<FileSystemEntity> entries = [];
+  var highlightedIndex = 0;
+  var _windowStart = 0;
+  String? listingError;
+
+  int get windowStart => _windowStart;
+
+  int get windowEndExclusive {
+    final end = _windowStart + maxEntries;
+    return end > entries.length ? entries.length : end;
+  }
+
+  List<FileSystemEntity> get visibleEntries =>
+      entries.sublist(_windowStart, windowEndExclusive);
+
+  FileSystemEntity? get highlightedEntry =>
+      entries.isEmpty ? null : entries[highlightedIndex];
+
+  void loadEntries() {
+    try {
+      final loaded = directory.listSync();
+      loaded.sort((a, b) {
+        final aDirectory = a is Directory;
+        final bDirectory = b is Directory;
+        if (aDirectory != bDirectory) return aDirectory ? -1 : 1;
+        return a.path.toLowerCase().compareTo(b.path.toLowerCase());
+      });
+      entries = loaded;
+      highlightedIndex = 0;
+      _windowStart = 0;
+      listingError = null;
+    } on FileSystemException {
+      entries = [];
+      highlightedIndex = 0;
+      _windowStart = 0;
+      listingError = 'cannot list ${directory.path}';
+    }
+  }
+
+  bool canSelect(FileSystemEntity entity) {
+    if (entity is Directory) {
+      return selectionKind != FileSelectionKind.file;
+    }
+    if (entity is File) {
+      return selectionKind != FileSelectionKind.directory;
+    }
+    return selectionKind == FileSelectionKind.any;
+  }
+
+  void moveHighlight(int delta) {
+    if (entries.isEmpty) return;
+    highlightedIndex =
+        (highlightedIndex + delta + entries.length) % entries.length;
+    _ensureHighlightVisible();
+  }
+
+  void openDirectory(Directory directory) {
+    this.directory = directory;
+    loadEntries();
+  }
+
+  void openParent() {
+    directory = directory.parent;
+    loadEntries();
+  }
+
+  void _ensureHighlightVisible() {
+    if (highlightedIndex < _windowStart) {
+      _windowStart = highlightedIndex;
+    } else if (highlightedIndex >= _windowStart + maxEntries) {
+      _windowStart = highlightedIndex - maxEntries + 1;
+    }
+    final maximumStart = entries.length - maxEntries;
+    if (maximumStart <= 0) {
+      _windowStart = 0;
+    } else if (_windowStart > maximumStart) {
+      _windowStart = maximumStart;
+    }
+  }
+}
+
+/// Shared keyboard navigation and rendering machinery for file pickers.
+abstract class _FilePickerFieldState<C extends StatefulFormField>
+    extends FormFieldState<C> {
+  late final _FileBrowser browser = _FileBrowser(
+    startDirectory: pickerStartDirectory,
+    selectionKind: pickerSelectionKind,
+    maxEntries: pickerMaxEntries,
+  );
+
+  String get pickerStartDirectory;
+  FileSelectionKind get pickerSelectionKind;
+  int get pickerMaxEntries;
+  double get pickerWidth;
+  String get pickerInstructions;
+
+  bool pickerIsSelected(FileSystemEntity entity);
+  void pickerActivateSpace(FileSystemEntity entity);
+  void pickerActivateEnterFile(FileSystemEntity entity);
+  List<Component> pickerSelectionSummary(TuiThemeData theme);
+
+  bool handlePickerKey(KeyboardEvent event) {
+    if (event.logicalKey == LogicalKey.arrowUp ||
+        event.logicalKey == LogicalKey.arrowDown) {
+      final delta = event.logicalKey == LogicalKey.arrowDown ? 1 : -1;
+      setState(() => browser.moveHighlight(delta));
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.backspace ||
+        event.logicalKey == LogicalKey.arrowLeft) {
+      setState(browser.openParent);
+      return true;
+    }
+    final entity = browser.highlightedEntry;
+    if (entity == null) return false;
+    if (event.logicalKey == LogicalKey.space) {
+      pickerActivateSpace(entity);
+      return true;
+    }
+    if (event.logicalKey == LogicalKey.enter) {
+      if (entity is Directory) {
+        setState(() => browser.openDirectory(entity));
+      } else {
+        pickerActivateEnterFile(entity);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  Component buildPicker(BuildContext context) {
+    final theme = TuiTheme.of(context);
+    final visibleEntries = browser.visibleEntries;
+    return FieldShell(
+      label: component.label,
+      focused: isFocused,
+      child: Focusable(
+        focused: isFocused,
+        onKeyEvent: handlePickerKey,
+        child: Container(
+          width: pickerWidth,
+          decoration: BoxDecoration(
+            color: theme.surface,
+            border: BoxBorder.all(
+              color: isFocused ? theme.primary : theme.outlineVariant,
+              style: isFocused ? BoxBorderStyle.bold : BoxBorderStyle.rounded,
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'dir: ${browser.directory.path}',
+                style: TextStyle(color: theme.secondary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (browser.listingError != null)
+                Text(
+                  browser.listingError!,
+                  style: TextStyle(color: theme.error),
+                ),
+              if (browser.entries.isEmpty && browser.listingError == null)
+                Text('(no entries)', style: TextStyle(color: theme.outline)),
+              for (var i = 0; i < visibleEntries.length; i++)
+                _PickerEntryLine(
+                  entity: visibleEntries[i],
+                  highlighted:
+                      isFocused &&
+                      browser.windowStart + i == browser.highlightedIndex,
+                  selectable: browser.canSelect(visibleEntries[i]),
+                  selected: pickerIsSelected(visibleEntries[i]),
+                ),
+              if (browser.entries.length > visibleEntries.length)
+                Text(
+                  'showing ${browser.windowStart + 1}-${browser.windowEndExclusive} of ${browser.entries.length}',
+                  style: TextStyle(color: theme.outline),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ...pickerSelectionSummary(theme),
+              Text(
+                pickerInstructions,
+                style: TextStyle(color: theme.outline),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A standalone keyboard-browsable file path picker.
 ///
 /// Enter opens directories and selects files. Space selects the highlighted
@@ -343,23 +557,17 @@ class FilePickerInput extends StatefulFormField {
 }
 
 /// State for [FilePickerInput].
-class FilePickerInputState extends FormFieldState<FilePickerInput> {
-  late Directory _directory = Directory(component.startDirectory);
-  List<FileSystemEntity> _entries = [];
-  int _highlightedIndex = 0;
+class FilePickerInputState extends _FilePickerFieldState<FilePickerInput> {
   String? _selectedPath;
-  String? _listingError;
 
   /// The directory currently being browsed.
-  String get currentDirectoryPath => _directory.path;
+  String get currentDirectoryPath => browser.directory.path;
 
   /// The exact selected path, or null when nothing is selected.
   String? get selectedPath => _selectedPath;
 
   /// The exact highlighted entry path, or null when the listing is empty.
-  String? get highlightedEntryPath => _entries.isEmpty
-      ? null
-      : _entries[_highlightedIndex.clamp(0, _entries.length - 1)].path;
+  String? get highlightedEntryPath => browser.highlightedEntry?.path;
 
   /// The current selected answer.
   FilePathValue? get value => _selectedPath == null
@@ -373,154 +581,57 @@ class FilePickerInputState extends FormFieldState<FilePickerInput> {
   void initState() {
     super.initState();
     _selectedPath = component.initialValue;
-    _loadEntries();
   }
 
-  void _loadEntries() {
-    try {
-      final entries = _directory.listSync();
-      entries.sort((a, b) {
-        final aDirectory = a is Directory;
-        final bDirectory = b is Directory;
-        if (aDirectory != bDirectory) return aDirectory ? -1 : 1;
-        return a.path.toLowerCase().compareTo(b.path.toLowerCase());
-      });
-      _entries = entries.take(component.maxEntries).toList();
-      _highlightedIndex = 0;
-      _listingError = null;
-    } on FileSystemException {
-      _entries = [];
-      _highlightedIndex = 0;
-      _listingError = 'cannot list ${_directory.path}';
-    }
-  }
+  @override
+  String get pickerStartDirectory => component.startDirectory;
 
-  bool _canSelect(FileSystemEntity entity) {
-    if (entity is Directory) {
-      return component.selectionKind != FileSelectionKind.file;
-    }
-    if (entity is File) {
-      return component.selectionKind != FileSelectionKind.directory;
-    }
-    return component.selectionKind == FileSelectionKind.any;
-  }
+  @override
+  FileSelectionKind get pickerSelectionKind => component.selectionKind;
+
+  @override
+  int get pickerMaxEntries => component.maxEntries;
+
+  @override
+  double get pickerWidth => component.width;
+
+  @override
+  String get pickerInstructions =>
+      'Enter open/select • Space select • Backspace parent';
 
   void _select(FileSystemEntity entity) {
-    if (!_canSelect(entity)) return;
+    if (!browser.canSelect(entity)) return;
     setState(() => _selectedPath = entity.path);
     component.onChanged?.call(value);
   }
 
-  void _openDirectory(Directory directory) {
-    setState(() {
-      _directory = directory;
-      _loadEntries();
-    });
-  }
+  @override
+  void pickerActivateSpace(FileSystemEntity entity) => _select(entity);
 
-  void _openParent() {
-    setState(() {
-      _directory = _directory.parent;
-      _loadEntries();
-    });
-  }
+  @override
+  void pickerActivateEnterFile(FileSystemEntity entity) => _select(entity);
 
-  bool _handleKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.arrowUp ||
-        event.logicalKey == LogicalKey.arrowDown) {
-      if (_entries.isNotEmpty) {
-        final delta = event.logicalKey == LogicalKey.arrowDown ? 1 : -1;
-        setState(
-          () => _highlightedIndex =
-              (_highlightedIndex + delta + _entries.length) % _entries.length,
-        );
-      }
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.backspace ||
-        event.logicalKey == LogicalKey.arrowLeft) {
-      _openParent();
-      return true;
-    }
-    if (_entries.isEmpty) return false;
-    final entity = _entries[_highlightedIndex];
-    if (event.logicalKey == LogicalKey.space) {
-      _select(entity);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.enter) {
-      if (entity is Directory) {
-        _openDirectory(entity);
-      } else {
-        _select(entity);
-      }
-      return true;
-    }
-    return false;
+  @override
+  bool pickerIsSelected(FileSystemEntity entity) {
+    final selected = _selectedPath;
+    return selected != null &&
+        _pathEquivalenceKey(selected) == _pathEquivalenceKey(entity.path);
   }
 
   @override
-  Component build(BuildContext context) {
-    final theme = TuiTheme.of(context);
-    return FieldShell(
-      label: component.label,
-      focused: isFocused,
-      child: Focusable(
-        focused: isFocused,
-        onKeyEvent: _handleKey,
-        child: Container(
-          width: component.width,
-          decoration: BoxDecoration(
-            color: theme.surface,
-            border: BoxBorder.all(
-              color: isFocused ? theme.primary : theme.outlineVariant,
-              style: isFocused ? BoxBorderStyle.bold : BoxBorderStyle.rounded,
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 1),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'dir: ${_directory.path}',
-                style: TextStyle(color: theme.secondary),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (_listingError != null)
-                Text(_listingError!, style: TextStyle(color: theme.error)),
-              if (_entries.isEmpty && _listingError == null)
-                Text('(no entries)', style: TextStyle(color: theme.outline)),
-              for (var i = 0; i < _entries.length; i++)
-                _PickerEntryLine(
-                  entity: _entries[i],
-                  highlighted: isFocused && i == _highlightedIndex,
-                  selectable: _canSelect(_entries[i]),
-                  selected:
-                      _selectedPath != null &&
-                      _pathEquivalenceKey(_selectedPath!) ==
-                          _pathEquivalenceKey(_entries[i].path),
-                ),
-              Text(
-                _selectedPath == null
-                    ? 'selected: none'
-                    : 'selected: $_selectedPath',
-                style: TextStyle(color: theme.onSurface),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              Text(
-                'Enter open/select • Space select • Backspace parent',
-                style: TextStyle(color: theme.outline),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
+  List<Component> pickerSelectionSummary(TuiThemeData theme) {
+    return [
+      Text(
+        _selectedPath == null ? 'selected: none' : 'selected: $_selectedPath',
+        style: TextStyle(color: theme.onSurface),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
-    );
+    ];
   }
+
+  @override
+  Component build(BuildContext context) => buildPicker(context);
 }
 
 class _PickerEntryLine extends StatelessComponent {
@@ -605,15 +716,12 @@ class MultiFilePickerInput extends StatefulFormField {
 }
 
 /// State for [MultiFilePickerInput].
-class MultiFilePickerInputState extends FormFieldState<MultiFilePickerInput> {
-  late Directory _directory = Directory(component.startDirectory);
-  List<FileSystemEntity> _entries = [];
-  int _highlightedIndex = 0;
+class MultiFilePickerInputState
+    extends _FilePickerFieldState<MultiFilePickerInput> {
   late List<String> _selectedPaths;
-  String? _listingError;
 
   /// The directory currently being browsed.
-  String get currentDirectoryPath => _directory.path;
+  String get currentDirectoryPath => browser.directory.path;
 
   /// The exact ordered selected path strings, defensively copied.
   List<String> get paths => List.unmodifiable(_selectedPaths);
@@ -632,53 +740,43 @@ class MultiFilePickerInputState extends FormFieldState<MultiFilePickerInput> {
   void initState() {
     super.initState();
     _selectedPaths = _deduplicated(component.initialValues);
-    _loadEntries();
   }
 
-  void _loadEntries() {
-    try {
-      final entries = _directory.listSync();
-      entries.sort((a, b) {
-        final aDirectory = a is Directory;
-        final bDirectory = b is Directory;
-        if (aDirectory != bDirectory) return aDirectory ? -1 : 1;
-        return a.path.toLowerCase().compareTo(b.path.toLowerCase());
-      });
-      _entries = entries.take(component.maxEntries).toList();
-      _highlightedIndex = 0;
-      _listingError = null;
-    } on FileSystemException {
-      _entries = [];
-      _highlightedIndex = 0;
-      _listingError = 'cannot list ${_directory.path}';
-    }
-  }
+  @override
+  String get pickerStartDirectory => component.startDirectory;
 
-  bool _canSelect(FileSystemEntity entity) {
-    if (entity is Directory) {
-      return component.selectionKind != FileSelectionKind.file;
-    }
-    if (entity is File) {
-      return component.selectionKind != FileSelectionKind.directory;
-    }
-    return component.selectionKind == FileSelectionKind.any;
-  }
+  @override
+  FileSelectionKind get pickerSelectionKind => component.selectionKind;
 
-  bool _isSelected(String path) {
+  @override
+  int get pickerMaxEntries => component.maxEntries;
+
+  @override
+  double get pickerWidth => component.width;
+
+  @override
+  String get pickerInstructions =>
+      'Enter open/add • Space toggle • Backspace parent';
+
+  bool _isSelectedPath(String path) {
     final key = _pathEquivalenceKey(path);
     return _selectedPaths.any(
       (selected) => _pathEquivalenceKey(selected) == key,
     );
   }
 
+  @override
+  bool pickerIsSelected(FileSystemEntity entity) =>
+      _isSelectedPath(entity.path);
+
   void _add(FileSystemEntity entity) {
-    if (!_canSelect(entity) || _isSelected(entity.path)) return;
+    if (!browser.canSelect(entity) || _isSelectedPath(entity.path)) return;
     setState(() => _selectedPaths.add(entity.path));
     component.onChanged?.call(value);
   }
 
   void _toggle(FileSystemEntity entity) {
-    if (!_canSelect(entity)) return;
+    if (!browser.canSelect(entity)) return;
     final key = _pathEquivalenceKey(entity.path);
     final index = _selectedPaths.indexWhere(
       (selected) => _pathEquivalenceKey(selected) == key,
@@ -693,114 +791,29 @@ class MultiFilePickerInputState extends FormFieldState<MultiFilePickerInput> {
     component.onChanged?.call(value);
   }
 
-  void _openDirectory(Directory directory) {
-    setState(() {
-      _directory = directory;
-      _loadEntries();
-    });
-  }
+  @override
+  void pickerActivateSpace(FileSystemEntity entity) => _toggle(entity);
 
-  void _openParent() {
-    setState(() {
-      _directory = _directory.parent;
-      _loadEntries();
-    });
-  }
+  @override
+  void pickerActivateEnterFile(FileSystemEntity entity) => _add(entity);
 
-  bool _handleKey(KeyboardEvent event) {
-    if (event.logicalKey == LogicalKey.arrowUp ||
-        event.logicalKey == LogicalKey.arrowDown) {
-      if (_entries.isNotEmpty) {
-        final delta = event.logicalKey == LogicalKey.arrowDown ? 1 : -1;
-        setState(
-          () => _highlightedIndex =
-              (_highlightedIndex + delta + _entries.length) % _entries.length,
-        );
-      }
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.backspace ||
-        event.logicalKey == LogicalKey.arrowLeft) {
-      _openParent();
-      return true;
-    }
-    if (_entries.isEmpty) return false;
-    final entity = _entries[_highlightedIndex];
-    if (event.logicalKey == LogicalKey.space) {
-      _toggle(entity);
-      return true;
-    }
-    if (event.logicalKey == LogicalKey.enter) {
-      if (entity is Directory) {
-        _openDirectory(entity);
-      } else {
-        _add(entity);
-      }
-      return true;
-    }
-    return false;
+  @override
+  List<Component> pickerSelectionSummary(TuiThemeData theme) {
+    return [
+      Text(
+        'selected: ${_selectedPaths.length}',
+        style: TextStyle(color: theme.onSurface),
+      ),
+      for (var i = 0; i < _selectedPaths.length; i++)
+        Text(
+          '${i + 1}. ${_selectedPaths[i]}',
+          style: TextStyle(color: theme.onSurface),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+    ];
   }
 
   @override
-  Component build(BuildContext context) {
-    final theme = TuiTheme.of(context);
-    return FieldShell(
-      label: component.label,
-      focused: isFocused,
-      child: Focusable(
-        focused: isFocused,
-        onKeyEvent: _handleKey,
-        child: Container(
-          width: component.width,
-          decoration: BoxDecoration(
-            color: theme.surface,
-            border: BoxBorder.all(
-              color: isFocused ? theme.primary : theme.outlineVariant,
-              style: isFocused ? BoxBorderStyle.bold : BoxBorderStyle.rounded,
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 1),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'dir: ${_directory.path}',
-                style: TextStyle(color: theme.secondary),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (_listingError != null)
-                Text(_listingError!, style: TextStyle(color: theme.error)),
-              if (_entries.isEmpty && _listingError == null)
-                Text('(no entries)', style: TextStyle(color: theme.outline)),
-              for (var i = 0; i < _entries.length; i++)
-                _PickerEntryLine(
-                  entity: _entries[i],
-                  highlighted: isFocused && i == _highlightedIndex,
-                  selectable: _canSelect(_entries[i]),
-                  selected: _isSelected(_entries[i].path),
-                ),
-              Text(
-                'selected: ${_selectedPaths.length}',
-                style: TextStyle(color: theme.onSurface),
-              ),
-              for (var i = 0; i < _selectedPaths.length; i++)
-                Text(
-                  '${i + 1}. ${_selectedPaths[i]}',
-                  style: TextStyle(color: theme.onSurface),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              Text(
-                'Enter open/add • Space toggle • Backspace parent',
-                style: TextStyle(color: theme.outline),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Component build(BuildContext context) => buildPicker(context);
 }

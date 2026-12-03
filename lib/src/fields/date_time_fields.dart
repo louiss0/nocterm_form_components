@@ -268,6 +268,33 @@ final class LocalDateTime implements Comparable<LocalDateTime> {
       '${time.second.toString().padLeft(2, '0')}';
 }
 
+/// Structural specification for one fixed-width civil editor segment.
+///
+/// Width, keyboard-adjustment bounds, and the separator preceding the segment
+/// travel together so parallel segment indexes cannot disagree.
+final class CivilSegmentSpec {
+  /// Creates a segment specification.
+  const CivilSegmentSpec({
+    required this.width,
+    required this.minimum,
+    required this.maximum,
+    this.separatorBefore = '',
+  });
+
+  /// Fixed editing width.
+  final int width;
+
+  /// Inclusive minimum used for keyboard adjustment.
+  final int minimum;
+
+  /// Inclusive maximum used for keyboard adjustment.
+  final int maximum;
+
+  /// Separator rendered before this segment. The first segment normally uses
+  /// the empty default.
+  final String separatorBefore;
+}
+
 /// Immutable answer state emitted by a segmented civil date/time editor.
 ///
 /// The answer deliberately retains raw [segments], so the consuming
@@ -360,17 +387,8 @@ abstract class SegmentedCivilField<T> extends StatefulFormField {
   /// Complete value used as an initial seed. Blank when omitted.
   final T? initialValue;
 
-  /// Fixed width of every segment.
-  List<int> get segmentWidths;
-
-  /// Inclusive minimum used for keyboard adjustment of each segment.
-  List<int> get segmentMinimums;
-
-  /// Inclusive maximum used for keyboard adjustment of each segment.
-  List<int> get segmentMaximums;
-
-  /// Separator text rendered before each segment after the first.
-  List<String> get separators;
+  /// Structural specification of every fixed-width editing segment.
+  List<CivilSegmentSpec> get segmentSpecs;
 
   /// Parses fixed-width segments into a complete value, returning null when
   /// they are incomplete or calendar-incorrect.
@@ -392,11 +410,19 @@ class SegmentedCivilFieldState<T, C extends SegmentedCivilField<T>>
   /// Immutable view of the raw segment state.
   List<String> get segments => List.unmodifiable(_segments);
 
+  List<CivilSegmentSpec> get _specs => component.segmentSpecs;
+
+  List<int> get _widths => [for (final spec in _specs) spec.width];
+
+  List<String> get _separators => [
+    for (var i = 1; i < _specs.length; i++) _specs[i].separatorBefore,
+  ];
+
   /// The immutable answer state currently emitted by this field.
   SegmentedCivilValue<T> get answer => SegmentedCivilValue<T>(
     segments: _segments,
-    widths: component.segmentWidths,
-    separators: component.separators,
+    widths: _widths,
+    separators: _separators,
     value: component.parseSegments(_segments),
   );
 
@@ -405,7 +431,7 @@ class SegmentedCivilFieldState<T, C extends SegmentedCivilField<T>>
     super.initState();
     final initial = component.initialValue;
     _segments = initial == null
-        ? List.filled(component.segmentWidths.length, '')
+        ? List.filled(_widths.length, '')
         : component.segmentsForValue(initial);
   }
 
@@ -421,23 +447,19 @@ class SegmentedCivilFieldState<T, C extends SegmentedCivilField<T>>
 
   void _adjustSegment(int direction) {
     final index = _activeSegmentIndex;
-    final current =
-        int.tryParse(_segments[index]) ?? component.segmentMinimums[index];
+    final current = int.tryParse(_segments[index]) ?? _specs[index].minimum;
     final next = (current + direction).clamp(
-      component.segmentMinimums[index],
-      component.segmentMaximums[index],
+      _specs[index].minimum,
+      _specs[index].maximum,
     );
     setState(() {
-      _segments[index] = next.toString().padLeft(
-        component.segmentWidths[index],
-        '0',
-      );
+      _segments[index] = next.toString().padLeft(_specs[index].width, '0');
     });
   }
 
   void _typeDigit(String digit) {
     final index = _activeSegmentIndex;
-    final width = component.segmentWidths[index];
+    final width = _specs[index].width;
     setState(() {
       if (_segments[index].length >= width) {
         _segments[index] = digit;
@@ -484,8 +506,8 @@ class SegmentedCivilFieldState<T, C extends SegmentedCivilField<T>>
     if (event.logicalKey == LogicalKey.home) {
       final index = _activeSegmentIndex;
       setState(() {
-        _segments[index] = component.segmentMinimums[index].toString().padLeft(
-          component.segmentWidths[index],
+        _segments[index] = _specs[index].minimum.toString().padLeft(
+          _specs[index].width,
           '0',
         );
       });
@@ -494,8 +516,8 @@ class SegmentedCivilFieldState<T, C extends SegmentedCivilField<T>>
     if (event.logicalKey == LogicalKey.end) {
       final index = _activeSegmentIndex;
       setState(() {
-        _segments[index] = component.segmentMaximums[index].toString().padLeft(
-          component.segmentWidths[index],
+        _segments[index] = _specs[index].maximum.toString().padLeft(
+          _specs[index].width,
           '0',
         );
       });
@@ -530,11 +552,11 @@ class SegmentedCivilFieldState<T, C extends SegmentedCivilField<T>>
             for (var i = 0; i < _segments.length; i++) ...[
               if (i > 0)
                 Text(
-                  component.separators[i - 1],
+                  _specs[i].separatorBefore,
                   style: TextStyle(color: theme.outline),
                 ),
               Text(
-                _segments[i].padRight(component.segmentWidths[i], '_'),
+                _segments[i].padRight(_specs[i].width, '_'),
                 style: TextStyle(
                   color: isFocused && _activeSegmentIndex == i
                       ? theme.primary
@@ -562,16 +584,11 @@ class DateField extends SegmentedCivilField<Date> {
   });
 
   @override
-  List<int> get segmentWidths => const [4, 2, 2];
-
-  @override
-  List<int> get segmentMinimums => const [0, 1, 1];
-
-  @override
-  List<int> get segmentMaximums => const [9999, 12, 31];
-
-  @override
-  List<String> get separators => const ['-', '-'];
+  List<CivilSegmentSpec> get segmentSpecs => const [
+    CivilSegmentSpec(width: 4, minimum: 0, maximum: 9999),
+    CivilSegmentSpec(width: 2, minimum: 1, maximum: 12, separatorBefore: '-'),
+    CivilSegmentSpec(width: 2, minimum: 1, maximum: 31, separatorBefore: '-'),
+  ];
 
   @override
   Date? parseSegments(List<String> segments) {
@@ -610,16 +627,10 @@ class MonthField extends SegmentedCivilField<Month> {
   });
 
   @override
-  List<int> get segmentWidths => const [4, 2];
-
-  @override
-  List<int> get segmentMinimums => const [0, 1];
-
-  @override
-  List<int> get segmentMaximums => const [9999, 12];
-
-  @override
-  List<String> get separators => const ['-'];
+  List<CivilSegmentSpec> get segmentSpecs => const [
+    CivilSegmentSpec(width: 4, minimum: 0, maximum: 9999),
+    CivilSegmentSpec(width: 2, minimum: 1, maximum: 12, separatorBefore: '-'),
+  ];
 
   @override
   Month? parseSegments(List<String> segments) {
@@ -656,16 +667,10 @@ class WeekField extends SegmentedCivilField<Week> {
   });
 
   @override
-  List<int> get segmentWidths => const [4, 2];
-
-  @override
-  List<int> get segmentMinimums => const [0, 1];
-
-  @override
-  List<int> get segmentMaximums => const [9999, 53];
-
-  @override
-  List<String> get separators => const ['-W'];
+  List<CivilSegmentSpec> get segmentSpecs => const [
+    CivilSegmentSpec(width: 4, minimum: 0, maximum: 9999),
+    CivilSegmentSpec(width: 2, minimum: 1, maximum: 53, separatorBefore: '-W'),
+  ];
 
   @override
   Week? parseSegments(List<String> segments) {
@@ -709,20 +714,31 @@ class TimeField extends SegmentedCivilField<Time> {
   final bool includeSeconds;
 
   @override
-  List<int> get segmentWidths =>
-      includeSeconds ? const [2, 2, 2] : const [2, 2];
-
-  @override
-  List<int> get segmentMinimums =>
-      includeSeconds ? const [0, 0, 0] : const [0, 0];
-
-  @override
-  List<int> get segmentMaximums =>
-      includeSeconds ? const [23, 59, 59] : const [23, 59];
-
-  @override
-  List<String> get separators =>
-      includeSeconds ? const [':', ':'] : const [':'];
+  List<CivilSegmentSpec> get segmentSpecs => includeSeconds
+      ? const [
+          CivilSegmentSpec(width: 2, minimum: 0, maximum: 23),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 0,
+            maximum: 59,
+            separatorBefore: ':',
+          ),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 0,
+            maximum: 59,
+            separatorBefore: ':',
+          ),
+        ]
+      : const [
+          CivilSegmentSpec(width: 2, minimum: 0, maximum: 23),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 0,
+            maximum: 59,
+            separatorBefore: ':',
+          ),
+        ];
 
   @override
   Time? parseSegments(List<String> segments) {
@@ -768,22 +784,67 @@ class LocalDateTimeField extends SegmentedCivilField<LocalDateTime> {
   final bool includeSeconds;
 
   @override
-  List<int> get segmentWidths =>
-      includeSeconds ? const [4, 2, 2, 2, 2, 2] : const [4, 2, 2, 2, 2];
-
-  @override
-  List<int> get segmentMinimums =>
-      includeSeconds ? const [0, 1, 1, 0, 0, 0] : const [0, 1, 1, 0, 0];
-
-  @override
-  List<int> get segmentMaximums => includeSeconds
-      ? const [9999, 12, 31, 23, 59, 59]
-      : const [9999, 12, 31, 23, 59];
-
-  @override
-  List<String> get separators => includeSeconds
-      ? const ['-', '-', 'T', ':', ':']
-      : const ['-', '-', 'T', ':'];
+  List<CivilSegmentSpec> get segmentSpecs => includeSeconds
+      ? const [
+          CivilSegmentSpec(width: 4, minimum: 0, maximum: 9999),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 1,
+            maximum: 12,
+            separatorBefore: '-',
+          ),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 1,
+            maximum: 31,
+            separatorBefore: '-',
+          ),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 0,
+            maximum: 23,
+            separatorBefore: 'T',
+          ),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 0,
+            maximum: 59,
+            separatorBefore: ':',
+          ),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 0,
+            maximum: 59,
+            separatorBefore: ':',
+          ),
+        ]
+      : const [
+          CivilSegmentSpec(width: 4, minimum: 0, maximum: 9999),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 1,
+            maximum: 12,
+            separatorBefore: '-',
+          ),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 1,
+            maximum: 31,
+            separatorBefore: '-',
+          ),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 0,
+            maximum: 23,
+            separatorBefore: 'T',
+          ),
+          CivilSegmentSpec(
+            width: 2,
+            minimum: 0,
+            maximum: 59,
+            separatorBefore: ':',
+          ),
+        ];
 
   @override
   LocalDateTime? parseSegments(List<String> segments) {

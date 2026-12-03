@@ -6,10 +6,7 @@ import '../core/form_scope.dart';
 
 /// One fixed page of a [PaginatedForm].
 class FormPage {
-  const FormPage({
-    required this.title,
-    required this.children,
-  });
+  const FormPage({required this.title, required this.children});
 
   /// The visible page title.
   final String title;
@@ -149,7 +146,6 @@ class _PaginatedFormState extends State<PaginatedForm> {
       child: ClipRect(
         child: FormPageScope(
           index: index,
-          isActive: active,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: page.children,

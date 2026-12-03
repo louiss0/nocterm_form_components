@@ -19,7 +19,5 @@ export 'src/fields/numeric_fields.dart';
 export 'src/fields/date_time_fields.dart';
 export 'src/fields/file_fields.dart';
 export 'src/fields/color_fields.dart';
-export 'src/presentation/form_frame.dart';
-export 'src/presentation/section.dart';
 export 'src/presentation/field_text.dart';
 export 'src/presentation/form_note.dart';

@@ -46,9 +46,10 @@ Future<void> main(List<String> args) async {
 
 /// Builds the questionnaire in one of the two canonical form presentations.
 ///
-/// The same section builders are used in both modes so the single and
-/// paginated demonstrations ask exactly the same questions with exactly the
-/// same labels.
+/// The same field lists are used in both modes so the single and paginated
+/// demonstrations ask exactly the same questions with exactly the same
+/// labels. Decorative copy stays outside the form kit; terminal clipping or
+/// scrolling remains the host layout's responsibility.
 Component buildQuestionnaireForm({
   required String mode,
   required void Function(Map<String, Object?> values) onSubmit,
@@ -57,77 +58,73 @@ Component buildQuestionnaireForm({
     return PaginatedForm(
       onSubmit: onSubmit,
       pages: [
-        FormPage(title: 'Profile', children: [profileSection()]),
-        FormPage(title: 'Preferences', children: [preferencesSection()]),
-        FormPage(title: 'Follow-up', children: [followUpSection()]),
+        FormPage(title: 'Profile', children: profileFields()),
+        FormPage(title: 'Preferences', children: preferencesFields()),
+        FormPage(title: 'Follow-up', children: followUpFields()),
       ],
     );
   }
 
-  return FormFrame(
-    title: 'Developer onboarding questionnaire',
-    introduction:
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('Developer onboarding questionnaire'),
+      const Text(
         'All answers are emitted as one label-keyed map. '
         'The example application owns validation.',
-    body: SingleForm(
-      onSubmit: onSubmit,
-      children: [profileSection(), preferencesSection(), followUpSection()],
+      ),
+      SingleForm(
+        onSubmit: onSubmit,
+        children: [
+          ...profileFields(),
+          ...preferencesFields(),
+          ...followUpFields(),
+        ],
+      ),
+    ],
+  );
+}
+
+List<Component> profileFields() {
+  return const [
+    TextInput(label: 'full name', placeholder: 'Ada Lovelace', width: 42),
+    EmailInput(label: 'email', placeholder: 'ada@example.com', width: 42),
+  ];
+}
+
+List<Component> preferencesFields() {
+  return [
+    RadioList<String>(
+      label: 'primary interest',
+      initialValue: 'cli',
+      options: const [
+        ChoiceOption(value: 'cli', label: 'Command-line tools'),
+        ChoiceOption(value: 'ui', label: 'Terminal user interfaces'),
+        ChoiceOption(value: 'services', label: 'Backend services'),
+      ],
     ),
-  );
+    CheckboxGroup<String>(
+      label: 'languages',
+      initialValues: const ['dart'],
+      maxSelections: 3,
+      options: const [
+        ChoiceOption(value: 'dart', label: 'Dart'),
+        ChoiceOption(value: 'rust', label: 'Rust'),
+        ChoiceOption(value: 'go', label: 'Go'),
+        ChoiceOption(value: 'python', label: 'Python'),
+      ],
+    ),
+  ];
 }
 
-Component profileSection() {
-  return FormSection(
-    title: 'Profile',
-    description: 'Tell the team who you are and how to reach you.',
-    children: const [
-      TextInput(label: 'full name', placeholder: 'Ada Lovelace', width: 42),
-      EmailInput(label: 'email', placeholder: 'ada@example.com', width: 42),
-    ],
-  );
-}
-
-Component preferencesSection() {
-  return FormSection(
-    title: 'Preferences',
-    description: 'Choose the work you would like to start with.',
-    children: [
-      RadioList<String>(
-        label: 'primary interest',
-        initialValue: 'cli',
-        options: const [
-          ChoiceOption(value: 'cli', label: 'Command-line tools'),
-          ChoiceOption(value: 'ui', label: 'Terminal user interfaces'),
-          ChoiceOption(value: 'services', label: 'Backend services'),
-        ],
-      ),
-      CheckboxGroup<String>(
-        label: 'languages',
-        initialValues: const ['dart'],
-        maxSelections: 3,
-        options: const [
-          ChoiceOption(value: 'dart', label: 'Dart'),
-          ChoiceOption(value: 'rust', label: 'Rust'),
-          ChoiceOption(value: 'go', label: 'Go'),
-          ChoiceOption(value: 'python', label: 'Python'),
-        ],
-      ),
-    ],
-  );
-}
-
-Component followUpSection() {
-  return FormSection(
-    title: 'Follow-up',
-    description: 'These answers are optional as far as the form is concerned.',
-    children: const [
-      YesNoField(label: 'subscribe to updates'),
-      MultilineTextInput(
-        label: 'anything else',
-        placeholder: 'Notes, constraints, or questions',
-        width: 48,
-        maxLines: 3,
-      ),
-    ],
-  );
+List<Component> followUpFields() {
+  return const [
+    YesNoField(label: 'subscribe to updates'),
+    MultilineTextInput(
+      label: 'anything else',
+      placeholder: 'Notes, constraints, or questions',
+      width: 48,
+      maxLines: 3,
+    ),
+  ];
 }
