@@ -64,6 +64,10 @@ PaginatedForm(
 
 Labels must be unique within a form. Later edits do not mutate an already emitted submission map.
 
+### Color theming
+
+The structural theme chooses layout; the ambient color theme chooses colors. `PaginatedForm` exposes no color configuration — supply colors through `NoctermApp(theme:)` or a `TuiTheme` ancestor using a built-in or custom `TuiThemeData`. Each structural theme follows a documented semantic color-role mapping; see [docs/paginated_form_color_roles.md](docs/paginated_form_color_roles.md).
+
 ## Examples
 
 Run the minimal example:
