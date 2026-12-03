@@ -223,7 +223,13 @@ class _PaginatedFormState extends State<PaginatedForm> {
           Divider(color: theme.outline),
           _bodyArea(boundedHeight, padding: const EdgeInsets.only(top: 1)),
           Divider(color: theme.outline),
-          Row(children: [_backAction(), const Spacer(), _primaryAction()]),
+          Row(
+            children: [
+              _backAction(surface: FormActionSurface.canvas),
+              const Spacer(),
+              _primaryAction(surface: FormActionSurface.canvas),
+            ],
+          ),
         ],
       ),
     );
@@ -245,7 +251,10 @@ class _PaginatedFormState extends State<PaginatedForm> {
         Divider(color: theme.outlineVariant),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: _actionsRow(MainAxisAlignment.end),
+          child: _actionsRow(
+            MainAxisAlignment.end,
+            surface: FormActionSurface.canvas,
+          ),
         ),
       ],
     );
@@ -284,7 +293,7 @@ class _PaginatedFormState extends State<PaginatedForm> {
                 Text(
                   'PROGRESS',
                   style: TextStyle(
-                    color: theme.primary,
+                    color: theme.secondary,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -524,24 +533,30 @@ class _PaginatedFormState extends State<PaginatedForm> {
     );
   }
 
-  Component _actionsRow(MainAxisAlignment alignment) {
+  Component _actionsRow(
+    MainAxisAlignment alignment, {
+    FormActionSurface surface = FormActionSurface.surface,
+  }) {
     return Row(
       mainAxisAlignment: alignment,
       children: [
-        _backAction(),
+        _backAction(surface: surface),
         SizedBox(width: _isFirstPage ? 0 : 1),
-        _primaryAction(),
+        _primaryAction(surface: surface),
       ],
     );
   }
 
-  Component _backAction() {
+  Component _backAction({
+    FormActionSurface surface = FormActionSurface.surface,
+  }) {
     return SizedBox(
       width: _isFirstPage ? 0 : null,
       height: _isFirstPage ? 0 : null,
       child: ClipRect(
         child: FormAction(
           label: component.backLabel,
+          surface: surface,
           focusableWhen: () => !_isFirstPage,
           onActivated: () {
             if (!_isFirstPage) {
@@ -553,17 +568,21 @@ class _PaginatedFormState extends State<PaginatedForm> {
     );
   }
 
-  Component _primaryAction() {
+  Component _primaryAction({
+    FormActionSurface surface = FormActionSurface.surface,
+  }) {
     if (_isLastPage) {
       return FormAction(
         label: component.submitLabel,
         primary: true,
+        surface: surface,
         onActivated: _submit,
       );
     }
     return FormAction(
       label: component.nextLabel,
       primary: true,
+      surface: surface,
       onActivated: () => _goToPage(_pageIndex + 1),
     );
   }
