@@ -125,4 +125,95 @@ void main() {
       },
     );
   });
+
+  test('unfocused pagination actions on the canvas use onBackground', () async {
+    const onBackground = Color(0x0a1b2c);
+    const onSurface = Color(0x3d4e5f);
+    final themeData = TuiThemeData.dark.copyWith(
+      onBackground: onBackground,
+      onSurface: onSurface,
+    );
+
+    for (final structureTheme in [
+      PaginatedFormStructureTheme.minimal,
+      PaginatedFormStructureTheme.summaryAside,
+    ]) {
+      await testNocterm(
+        'canvas action color ${structureTheme.name}',
+        size: const Size(100, 30),
+        (tester) async {
+          await tester.pumpComponent(
+            TuiTheme(
+              data: themeData,
+              child: layoutForm(structureTheme: structureTheme),
+            ),
+          );
+
+          final next = tester.terminalState.findText('[ Next > ]').first;
+          final cell = tester.terminalState.getCellAt(next.x, next.y)!;
+          expect(
+            cell.style.color,
+            onBackground,
+            reason: '${structureTheme.name} unfocused action',
+          );
+        },
+      );
+    }
+  });
+
+  test('unfocused pagination actions on a surface keep onSurface', () async {
+    const onBackground = Color(0x0a1b2c);
+    const onSurface = Color(0x3d4e5f);
+    final themeData = TuiThemeData.dark.copyWith(
+      onBackground: onBackground,
+      onSurface: onSurface,
+    );
+
+    await testNocterm(
+      'surface action color cardShell',
+      size: const Size(100, 30),
+      (tester) async {
+        await tester.pumpComponent(
+          TuiTheme(
+            data: themeData,
+            child: layoutForm(
+              structureTheme: PaginatedFormStructureTheme.cardShell,
+            ),
+          ),
+        );
+
+        final next = tester.terminalState.findText('[ Next > ]').first;
+        final cell = tester.terminalState.getCellAt(next.x, next.y)!;
+        expect(cell.style.color, onSurface);
+      },
+    );
+  });
+
+  test('summary aside progress label uses the secondary role', () async {
+    const primary = Color(0x102030);
+    const secondary = Color(0x405060);
+    final themeData = TuiThemeData.dark.copyWith(
+      primary: primary,
+      secondary: secondary,
+    );
+
+    await testNocterm(
+      'summary aside progress label color',
+      size: const Size(100, 30),
+      (tester) async {
+        await tester.pumpComponent(
+          TuiTheme(
+            data: themeData,
+            child: layoutForm(
+              structureTheme: PaginatedFormStructureTheme.summaryAside,
+            ),
+          ),
+        );
+
+        final label = tester.terminalState.findText('PROGRESS').first;
+        final cell = tester.terminalState.getCellAt(label.x, label.y)!;
+        expect(cell.style.color, secondary);
+      },
+    );
+  });
 }
