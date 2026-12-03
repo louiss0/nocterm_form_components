@@ -4,6 +4,25 @@ import '../core/form_action.dart';
 import '../core/form_controller.dart';
 import '../core/form_scope.dart';
 
+enum PaginatedFormWidth {
+  compact(0.60),
+  wide(0.80),
+  full(1.0);
+
+  const PaginatedFormWidth(this.fraction);
+
+  final double fraction;
+}
+
+enum PaginatedFormStructureTheme {
+  cardShell,
+  minimal,
+  summaryAside,
+  stepperHeader,
+  modalFrame,
+  inverseBands,
+}
+
 /// One fixed page of a [PaginatedForm].
 class FormPage {
   const FormPage({required this.title, required this.children});
@@ -34,6 +53,8 @@ class PaginatedForm extends StatefulComponent {
     this.backLabel = '< Back',
     this.nextLabel = 'Next >',
     this.controller,
+    this.width = PaginatedFormWidth.full,
+    this.structureTheme = PaginatedFormStructureTheme.minimal,
   });
 
   /// The fixed page sequence in presentation order.
@@ -56,6 +77,10 @@ class PaginatedForm extends StatefulComponent {
   /// owns one.
   final FormController? controller;
 
+  final PaginatedFormWidth width;
+
+  final PaginatedFormStructureTheme structureTheme;
+
   @override
   State<PaginatedForm> createState() => _PaginatedFormState();
 }
@@ -68,6 +93,16 @@ class _PaginatedFormState extends State<PaginatedForm> {
 
   bool get _isFirstPage => _pageIndex == 0;
   bool get _isLastPage => _pageIndex == component.pages.length - 1;
+
+  String get _pageHeader =>
+      'Step ${_pageIndex + 1}/${component.pages.length}: '
+      '${component.pages[_pageIndex].title}';
+
+  String get _progressText {
+    final filled = '█' * (_pageIndex + 1);
+    final empty = '░' * (component.pages.length - _pageIndex - 1);
+    return '$filled$empty ${_pageIndex + 1}/${component.pages.length}';
+  }
 
   void _goToPage(int index) {
     setState(() {
@@ -90,51 +125,326 @@ class _PaginatedFormState extends State<PaginatedForm> {
 
   @override
   Component build(BuildContext context) {
-    final theme = TuiTheme.of(context);
-    final pages = component.pages;
     return FormScope(
       controller: _controller,
       child: Focusable(
         focused: true,
         onKeyEvent: _handleRootKey,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final theme = TuiTheme.of(context);
+            final boundedHeight = constraints.maxHeight.isFinite;
+            final formWidth = constraints.maxWidth.isFinite
+                ? (constraints.maxWidth * component.width.fraction)
+                      .floorToDouble()
+                : constraints.maxWidth;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: formWidth,
+                height: boundedHeight ? constraints.maxHeight : null,
+                child: _buildStructure(
+                  theme,
+                  width: formWidth,
+                  boundedHeight: boundedHeight,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Component _buildStructure(
+    TuiThemeData theme, {
+    required double width,
+    required bool boundedHeight,
+  }) {
+    return switch (component.structureTheme) {
+      PaginatedFormStructureTheme.cardShell => _cardShell(theme, boundedHeight),
+      PaginatedFormStructureTheme.minimal => _minimal(theme, boundedHeight),
+      PaginatedFormStructureTheme.summaryAside => _summaryAside(
+        theme,
+        width,
+        boundedHeight,
+      ),
+      PaginatedFormStructureTheme.stepperHeader => _stepperHeader(
+        theme,
+        boundedHeight,
+      ),
+      PaginatedFormStructureTheme.modalFrame => _modalFrame(
+        theme,
+        boundedHeight,
+      ),
+      PaginatedFormStructureTheme.inverseBands => _inverseBands(
+        theme,
+        boundedHeight,
+      ),
+    };
+  }
+
+  Component _cardShell(TuiThemeData theme, bool boundedHeight) {
+    return Padding(
+      padding: const EdgeInsets.all(1),
+      child: Container(
+        decoration: BoxDecoration(
+          color: theme.surface,
+          border: BoxBorder.all(
+            color: theme.outline,
+            style: BoxBorderStyle.rounded,
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Step ${_pageIndex + 1}/${pages.length}: '
-              '${pages[_pageIndex].title}',
-              style: TextStyle(
-                color: theme.secondary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            for (var i = 0; i < pages.length; i++) _page(i, pages[i]),
-            Row(
-              children: [
-                if (!_isFirstPage) ...[
-                  FormAction(
-                    label: component.backLabel,
-                    onActivated: () => _goToPage(_pageIndex - 1),
-                  ),
-                  const SizedBox(width: 1),
-                ],
-                if (_isLastPage)
-                  FormAction(
-                    label: component.submitLabel,
-                    primary: true,
-                    onActivated: _submit,
-                  )
-                else
-                  FormAction(
-                    label: component.nextLabel,
-                    primary: true,
-                    onActivated: () => _goToPage(_pageIndex + 1),
-                  ),
-              ],
-            ),
+            const SizedBox(height: 1),
+            _header(theme),
+            const SizedBox(height: 1),
+            _bodyArea(boundedHeight),
+            Divider(color: theme.outlineVariant),
+            _actionsRow(MainAxisAlignment.end),
+            const SizedBox(height: 1),
           ],
         ),
       ),
+    );
+  }
+
+  Component _minimal(TuiThemeData theme, bool boundedHeight) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 1),
+          _header(theme),
+          Divider(color: theme.outline),
+          _bodyArea(boundedHeight, padding: const EdgeInsets.only(top: 1)),
+          Divider(color: theme.outline),
+          Row(children: [_backAction(), const Spacer(), _primaryAction()]),
+        ],
+      ),
+    );
+  }
+
+  Component _summaryAside(
+    TuiThemeData theme,
+    double width,
+    bool boundedHeight,
+  ) {
+    final body = _summaryBody(theme, width, boundedHeight);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, top: 1, bottom: 1),
+          child: _header(theme),
+        ),
+        if (boundedHeight) Expanded(child: body) else body,
+        Divider(color: theme.outlineVariant),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: _actionsRow(MainAxisAlignment.end),
+        ),
+      ],
+    );
+  }
+
+  Component _summaryBody(TuiThemeData theme, double width, bool boundedHeight) {
+    final asideWidth = width < 64 ? 18.0 : 24.0;
+    return Row(
+      crossAxisAlignment: boundedHeight
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 7,
+          child: _pagesContent(
+            boundedHeight,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+          ),
+        ),
+        const SizedBox(width: 1),
+        SizedBox(
+          width: asideWidth,
+          child: Container(
+            decoration: BoxDecoration(
+              color: theme.surface,
+              border: BoxBorder.all(
+                color: theme.outlineVariant,
+                style: BoxBorderStyle.rounded,
+              ),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 1),
+                Text(
+                  'PROGRESS',
+                  style: TextStyle(
+                    color: theme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(_progressText, style: TextStyle(color: theme.secondary)),
+                const SizedBox(height: 1),
+                for (var i = 0; i < component.pages.length; i++)
+                  _summaryStep(theme, i, component.pages[i].title),
+                const SizedBox(height: 1),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 1),
+      ],
+    );
+  }
+
+  Component _stepperHeader(TuiThemeData theme, bool boundedHeight) {
+    return Column(
+      children: [
+        const SizedBox(height: 1),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < component.pages.length; i++) ...[
+              _stepperNode(theme, i, component.pages[i].title),
+              if (i < component.pages.length - 1)
+                Text(' ─ ', style: TextStyle(color: theme.outline)),
+            ],
+          ],
+        ),
+        const SizedBox(height: 1),
+        Divider(color: theme.outline),
+        _bodyArea(
+          boundedHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+        ),
+        Container(
+          width: double.infinity,
+          color: theme.surface,
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Row(
+            children: [
+              _backAction(),
+              Expanded(
+                child: Text(
+                  _progressText,
+                  style: TextStyle(color: theme.secondary),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                ),
+              ),
+              _primaryAction(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Component _modalFrame(TuiThemeData theme, bool boundedHeight) {
+    return Padding(
+      padding: const EdgeInsets.all(1),
+      child: Container(
+        decoration: BoxDecoration(
+          color: theme.surface,
+          border: BoxBorder.all(
+            color: theme.primary,
+            style: BoxBorderStyle.double,
+          ),
+          title: BorderTitle(
+            text: ' STEP ${_pageIndex + 1}/${component.pages.length} ',
+            alignment: TitleAlignment.center,
+            style: TextStyle(color: theme.primary, fontWeight: FontWeight.bold),
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 1),
+            _header(theme),
+            Divider(color: theme.outlineVariant, style: DividerStyle.double),
+            _bodyArea(boundedHeight),
+            Divider(color: theme.outlineVariant, style: DividerStyle.double),
+            _actionsRow(MainAxisAlignment.center),
+            const SizedBox(height: 1),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Component _inverseBands(TuiThemeData theme, bool boundedHeight) {
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          color: theme.primary,
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(
+            _pageHeader,
+            style: TextStyle(
+              color: theme.onPrimary,
+              backgroundColor: theme.primary,
+              fontWeight: FontWeight.bold,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        _bodyArea(
+          boundedHeight,
+          padding: const EdgeInsets.only(left: 4, top: 1, right: 4),
+        ),
+        Container(
+          width: double.infinity,
+          color: theme.surface,
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Row(
+            children: [
+              _backAction(),
+              const Spacer(),
+              Text(_progressText, style: TextStyle(color: theme.outline)),
+              const Spacer(),
+              _primaryAction(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Component _bodyArea(
+    bool boundedHeight, {
+    EdgeInsets padding = EdgeInsets.zero,
+  }) {
+    final content = _pagesContent(boundedHeight, padding: padding);
+    if (!boundedHeight) {
+      return content;
+    }
+    return Expanded(child: content);
+  }
+
+  Component _pagesContent(
+    bool boundedHeight, {
+    EdgeInsets padding = EdgeInsets.zero,
+  }) {
+    final pages = _pagesColumn();
+    if (!boundedHeight) {
+      return Padding(padding: padding, child: pages);
+    }
+    return SingleChildScrollView(padding: padding, child: pages);
+  }
+
+  Component _pagesColumn() {
+    final pages = component.pages;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [for (var i = 0; i < pages.length; i++) _page(i, pages[i])],
     );
   }
 
@@ -152,6 +462,109 @@ class _PaginatedFormState extends State<PaginatedForm> {
           ),
         ),
       ),
+    );
+  }
+
+  Component _header(TuiThemeData theme) {
+    return Text(
+      _pageHeader,
+      style: TextStyle(color: theme.secondary, fontWeight: FontWeight.bold),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  Component _summaryStep(TuiThemeData theme, int index, String title) {
+    final active = index == _pageIndex;
+    final complete = index < _pageIndex;
+    final marker = active
+        ? '●'
+        : complete
+        ? '✓'
+        : '○';
+    return Text(
+      '$marker $title',
+      style: TextStyle(
+        color: active
+            ? theme.primary
+            : complete
+            ? theme.success
+            : theme.outline,
+        fontWeight: active ? FontWeight.bold : FontWeight.normal,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  Component _stepperNode(TuiThemeData theme, int index, String title) {
+    final active = index == _pageIndex;
+    final complete = index < _pageIndex;
+    final color = active
+        ? theme.primary
+        : complete
+        ? theme.success
+        : theme.outline;
+    return Container(
+      decoration: BoxDecoration(
+        color: active ? theme.primary : theme.surface,
+        border: BoxBorder.all(color: color, style: BoxBorderStyle.rounded),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      child: Text(
+        '${index + 1} $title',
+        style: TextStyle(
+          color: active ? theme.onPrimary : color,
+          backgroundColor: active ? theme.primary : null,
+          fontWeight: active ? FontWeight.bold : FontWeight.normal,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  Component _actionsRow(MainAxisAlignment alignment) {
+    return Row(
+      mainAxisAlignment: alignment,
+      children: [
+        _backAction(),
+        SizedBox(width: _isFirstPage ? 0 : 1),
+        _primaryAction(),
+      ],
+    );
+  }
+
+  Component _backAction() {
+    return SizedBox(
+      width: _isFirstPage ? 0 : null,
+      height: _isFirstPage ? 0 : null,
+      child: ClipRect(
+        child: FormAction(
+          label: component.backLabel,
+          focusableWhen: () => !_isFirstPage,
+          onActivated: () {
+            if (!_isFirstPage) {
+              _goToPage(_pageIndex - 1);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  Component _primaryAction() {
+    if (_isLastPage) {
+      return FormAction(
+        label: component.submitLabel,
+        primary: true,
+        onActivated: _submit,
+      );
+    }
+    return FormAction(
+      label: component.nextLabel,
+      primary: true,
+      onActivated: () => _goToPage(_pageIndex + 1),
     );
   }
 }

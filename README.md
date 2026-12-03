@@ -78,3 +78,9 @@ Run the same developer questionnaire in either form presentation:
 dart run example/questionnaire_example.dart single
 dart run example/questionnaire_example.dart paginated
 ```
+
+Run the paginated registration example with application-owned Zema validation:
+
+```sh
+dart run example/registration_example.dart
+```

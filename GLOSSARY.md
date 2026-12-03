@@ -33,3 +33,9 @@ A field where at most one option can be selected.
 
 **Multiple choice**:
 A field where any number of options can be selected. Its answer preserves the order in which the user selected those options.
+
+**Structural theme**:
+The fixed arrangement of a paginated form's header, page body, progress metadata, and bottom pagination actions. A structural theme carries no color palette or color-theme selection.
+
+**Width state**:
+The horizontal extent chosen for a paginated form: compact, wide, or full, meaning 60%, 80%, or 100% of the available screen width.

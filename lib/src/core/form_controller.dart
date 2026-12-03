@@ -41,8 +41,10 @@ class FormController implements Listenable {
   }
 
   /// Registers a focusable action that contributes no answer entry.
-  int registerAction({int? pageIndex}) {
-    return _addParticipant(_Participant(pageIndex: pageIndex));
+  int registerAction({int? pageIndex, bool Function()? focusableWhen}) {
+    return _addParticipant(
+      _Participant(pageIndex: pageIndex, focusableWhen: focusableWhen),
+    );
   }
 
   int _addParticipant(_Participant participant) {
@@ -109,8 +111,9 @@ class FormController implements Listenable {
   List<int> _activeTokens() {
     return [
       for (final entry in _participants.entries)
-        if (entry.value.pageIndex == null ||
-            entry.value.pageIndex == _activePageIndex)
+        if ((entry.value.pageIndex == null ||
+                entry.value.pageIndex == _activePageIndex) &&
+            (entry.value.focusableWhen?.call() ?? true))
           entry.key,
     ];
   }
@@ -165,9 +168,15 @@ class FormController implements Listenable {
 }
 
 class _Participant {
-  _Participant({this.label, this.readValue, this.pageIndex});
+  _Participant({
+    this.label,
+    this.readValue,
+    this.pageIndex,
+    this.focusableWhen,
+  });
 
   final String? label;
   final Object? Function()? readValue;
   final int? pageIndex;
+  final bool Function()? focusableWhen;
 }

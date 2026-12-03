@@ -16,6 +16,7 @@ class FormAction extends StatefulComponent {
     required this.onActivated,
     this.primary = false,
     this.standaloneFocused = true,
+    this.focusableWhen,
   });
 
   /// The visible text of the action.
@@ -29,6 +30,8 @@ class FormAction extends StatefulComponent {
 
   /// Whether the action is keyboard-focused when used outside any form.
   final bool standaloneFocused;
+
+  final bool Function()? focusableWhen;
 
   @override
   State<FormAction> createState() => _FormActionState();
@@ -60,7 +63,10 @@ class _FormActionState extends State<FormAction> {
     _controller = controller;
     _pageIndex = pageIndex;
     if (controller != null) {
-      _token = controller.registerAction(pageIndex: pageIndex);
+      _token = controller.registerAction(
+        pageIndex: pageIndex,
+        focusableWhen: component.focusableWhen,
+      );
       controller.addListener(_handleControllerChange);
     }
   }
@@ -108,8 +114,7 @@ class _FormActionState extends State<FormAction> {
           color: focused
               ? (component.primary ? theme.onPrimary : theme.primary)
               : theme.onSurface,
-          backgroundColor:
-              focused && component.primary ? theme.primary : null,
+          backgroundColor: focused && component.primary ? theme.primary : null,
           fontWeight: focused ? FontWeight.bold : FontWeight.normal,
         ),
       ),
