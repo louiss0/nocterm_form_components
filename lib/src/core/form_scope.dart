@@ -8,11 +8,7 @@ import 'form_controller.dart';
 /// value readers and participate in controller-managed focus traversal.
 /// Components work standalone when no scope is present.
 class FormScope extends InheritedComponent {
-  const FormScope({
-    super.key,
-    required this.controller,
-    required super.child,
-  });
+  const FormScope({super.key, required this.controller, required super.child});
 
   /// The controller coordinating this form subtree.
   final FormController controller;
@@ -20,7 +16,9 @@ class FormScope extends InheritedComponent {
   /// Returns the controller of the nearest enclosing [FormScope], or null
   /// when the component is not inside a form.
   static FormController? maybeOf(BuildContext context) {
-    return context.dependOnInheritedComponentOfExactType<FormScope>()?.controller;
+    return context
+        .dependOnInheritedComponentOfExactType<FormScope>()
+        ?.controller;
   }
 
   /// Returns the controller of the nearest enclosing [FormScope].
@@ -41,35 +39,26 @@ class FormScope extends InheritedComponent {
   }
 }
 
-/// Exposes page index and activity to descendants of a paginated form page.
+/// Exposes the page index to descendants of a paginated form page.
 ///
 /// Every page of a paginated form stays mounted for its whole lifetime.
 /// Inactive pages are invisible, unfocusable, and unreachable; the scope
 /// tells participants which page they belong to so the controller can skip
 /// them during traversal while their state is retained.
 class FormPageScope extends InheritedComponent {
-  const FormPageScope({
-    super.key,
-    required this.index,
-    required this.isActive,
-    required super.child,
-  });
+  const FormPageScope({super.key, required this.index, required super.child});
 
   /// The zero-based index of this page within the paginated form.
   final int index;
 
-  /// Whether this page is the currently active page.
-  final bool isActive;
-
   /// Returns the nearest enclosing [FormPageScope], or null when the
   /// component is not inside a paginated page.
   static FormPageScope? maybeOf(BuildContext context) {
-    return context
-        .dependOnInheritedComponentOfExactType<FormPageScope>();
+    return context.dependOnInheritedComponentOfExactType<FormPageScope>();
   }
 
   @override
   bool updateShouldNotify(FormPageScope oldComponent) {
-    return index != oldComponent.index || isActive != oldComponent.isActive;
+    return index != oldComponent.index;
   }
 }

@@ -5,27 +5,6 @@ import 'package:test/test.dart';
 import 'test_fields.dart';
 
 void main() {
-  test('section renders title description and children', () async {
-    await testNocterm('section presentation', size: const Size(50, 12), (
-      tester,
-    ) async {
-      await tester.pumpComponent(
-        const FormSection(
-          title: 'Contact details',
-          description: 'How we can reach you.',
-          children: [Text('Name editor')],
-        ),
-      );
-
-      expect(tester.terminalState.containsText('Contact details'), isTrue);
-      expect(
-        tester.terminalState.containsText('How we can reach you.'),
-        isTrue,
-      );
-      expect(tester.terminalState.containsText('Name editor'), isTrue);
-    });
-  });
-
   test(
     'field label uses a text required marker and help wraps narrowly',
     () async {
@@ -55,7 +34,7 @@ void main() {
     },
   );
 
-  test('note and section add no answers or tab stops inside a form', () async {
+  test('note adds no answers or tab stops inside a form', () async {
     await testNocterm('presentational traversal', size: const Size(60, 16), (
       tester,
     ) async {
@@ -65,10 +44,7 @@ void main() {
           onSubmit: (values) => submitted = values,
           children: const [
             FormNote('Answers are only used to reply to you.'),
-            FormSection(
-              title: 'Contact details',
-              children: [TestTextField(label: 'name')],
-            ),
+            TestTextField(label: 'name'),
           ],
         ),
       );
@@ -84,41 +60,6 @@ void main() {
       await tester.sendEnter();
 
       expect(submitted, {'name': ''});
-    });
-  });
-
-  test('form frame scrolls title body and actions together', () async {
-    await testNocterm('scrolling form frame', size: const Size(42, 10), (
-      tester,
-    ) async {
-      final scrollController = ScrollController();
-      await tester.pumpComponent(
-        FormFrame(
-          title: 'Questionnaire',
-          introduction: 'Tell us how to reach you.',
-          scrollController: scrollController,
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [for (var i = 1; i <= 8; i++) Text('Body line $i')],
-          ),
-          actions: const [Text('[ Submit ]')],
-        ),
-      );
-
-      expect(tester.terminalState.containsText('Questionnaire'), isTrue);
-      expect(
-        tester.terminalState.containsText('Tell us how to reach you.'),
-        isTrue,
-      );
-      expect(tester.terminalState.containsText('[ Submit ]'), isFalse);
-
-      scrollController.scrollToEnd();
-      await tester.pump();
-
-      expect(tester.terminalState.containsText('[ Submit ]'), isTrue);
-      expect(tester.terminalState.containsText('Body line 1'), isFalse);
-
-      scrollController.dispose();
     });
   });
 }

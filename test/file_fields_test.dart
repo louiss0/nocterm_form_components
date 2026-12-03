@@ -125,6 +125,83 @@ void main() {
     },
   );
 
+  test('single picker scrolls its window so entries beyond maxEntries are reachable', () async {
+    final root = Directory.systemTemp.createTempSync(
+      'single-picker-window-test-',
+    );
+    try {
+      late File lastFile;
+      for (var i = 0; i < 9; i++) {
+        final file = File(
+          '${root.path}${Platform.pathSeparator}f${i.toString().padLeft(2, '0')}.txt',
+        )..writeAsStringSync('$i');
+        if (i == 8) lastFile = file;
+      }
+
+      await testNocterm('single picker window', (tester) async {
+        await tester.pumpComponent(
+          FilePickerInput(
+            label: 'asset',
+            startDirectory: root.path,
+            maxEntries: 4,
+          ),
+        );
+
+        expect(tester.terminalState.containsText('f08.txt'), isFalse);
+        for (var i = 0; i < 8; i++) {
+          await tester.sendArrowDown();
+        }
+        expect(tester.terminalState.containsText('f08.txt'), isTrue);
+
+        await tester.sendEnter();
+        expect(
+          tester.findState<FilePickerInputState>().readValue(),
+          FilePathValue(lastFile.path),
+        );
+      });
+    } finally {
+      root.deleteSync(recursive: true);
+    }
+  });
+
+  test('multiple picker scrolls its window so entries beyond maxEntries are reachable', () async {
+    final root = Directory.systemTemp.createTempSync(
+      'multi-picker-window-test-',
+    );
+    try {
+      late File lastFile;
+      for (var i = 0; i < 9; i++) {
+        final file = File(
+          '${root.path}${Platform.pathSeparator}f${i.toString().padLeft(2, '0')}.txt',
+        )..writeAsStringSync('$i');
+        if (i == 8) lastFile = file;
+      }
+
+      await testNocterm('multiple picker window', (tester) async {
+        await tester.pumpComponent(
+          MultiFilePickerInput(
+            label: 'assets',
+            startDirectory: root.path,
+            maxEntries: 4,
+          ),
+        );
+
+        expect(tester.terminalState.containsText('f08.txt'), isFalse);
+        for (var i = 0; i < 8; i++) {
+          await tester.sendArrowDown();
+        }
+        expect(tester.terminalState.containsText('f08.txt'), isTrue);
+
+        await tester.sendEnter();
+        expect(tester.findState<MultiFilePickerInputState>().paths, [
+          lastFile.path,
+        ]);
+      });
+    } finally {
+      root.deleteSync(recursive: true);
+    }
+  });
+
   test('file fields emit live typed values inside a single form', () async {
     final root = Directory.systemTemp.createTempSync('file-form-test-');
     try {

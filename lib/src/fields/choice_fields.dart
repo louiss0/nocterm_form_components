@@ -35,6 +35,42 @@ class ChoiceOption<T> {
   final bool initiallySelected;
 }
 
+/// Shared highlight and committed-value state for single-choice controls.
+final class _SingleChoiceSelection<T> {
+  factory _SingleChoiceSelection(
+    List<ChoiceOption<T>> options,
+    T? explicitInitialValue,
+  ) {
+    final value = explicitInitialValue ?? _initiallySelectedValue(options);
+    return _SingleChoiceSelection._(value, _initialHighlight(options, value));
+  }
+
+  _SingleChoiceSelection._(this.value, this.highlightedIndex);
+
+  T? value;
+  int highlightedIndex;
+
+  void move(List<ChoiceOption<T>> options, int delta) {
+    highlightedIndex = _nextEnabledIndex(options, highlightedIndex, delta);
+  }
+
+  void resetHighlight(List<ChoiceOption<T>> options) {
+    highlightedIndex = _initialHighlight(options, value);
+  }
+
+  bool activateHighlighted(List<ChoiceOption<T>> options) {
+    if (highlightedIndex < 0 || options[highlightedIndex].disabled) {
+      return false;
+    }
+    value = options[highlightedIndex].value;
+    return true;
+  }
+
+  void clear() {
+    value = null;
+  }
+}
+
 /// A single-choice radio list.
 ///
 /// The answer is `null` until the user explicitly commits an enabled option
@@ -66,49 +102,32 @@ class RadioList<T> extends StatefulFormField {
 
 /// Public state for [RadioList], exposing its current typed answer.
 class RadioListState<T> extends FormFieldState<RadioList<T>> {
-  late T? _value = component.initialValue ?? _optionInitialValue();
-  late int _highlightedIndex = _initialHighlight(component.options, _value);
+  late final _selection = _SingleChoiceSelection<T>(
+    component.options,
+    component.initialValue,
+  );
 
   /// The current typed answer, or null when unanswered.
-  T? get value => _value;
+  T? get value => _selection.value;
 
   /// The currently highlighted option index.
-  int get highlightedIndex => _highlightedIndex;
+  int get highlightedIndex => _selection.highlightedIndex;
 
   @override
-  T? readValue() => _value;
-
-  T? _optionInitialValue() {
-    for (final option in component.options) {
-      if (option.initiallySelected) {
-        return option.value;
-      }
-    }
-    return null;
-  }
+  T? readValue() => _selection.value;
 
   bool _handleKey(KeyboardEvent event) {
     final delta = _movementDelta(event, horizontal: component.horizontal);
     if (delta != null) {
-      final next = _nextEnabledIndex(
-        component.options,
-        _highlightedIndex,
-        delta,
-      );
-      if (next != _highlightedIndex) {
-        setState(() => _highlightedIndex = next);
-      }
+      setState(() => _selection.move(component.options, delta));
       return true;
     }
     if (_isActivation(event)) {
-      final index = _highlightedIndex;
-      if (index >= 0 && !component.options[index].disabled) {
-        setState(() => _value = component.options[index].value);
-      }
+      setState(() => _selection.activateHighlighted(component.options));
       return true;
     }
     if (_isClear(event)) {
-      setState(() => _value = null);
+      setState(_selection.clear);
       return true;
     }
     return false;
@@ -121,8 +140,8 @@ class RadioListState<T> extends FormFieldState<RadioList<T>> {
       for (var i = 0; i < component.options.length; i++)
         _optionLine(
           theme,
-          isFocused && i == _highlightedIndex,
-          '${_value == component.options[i].value ? '(•)' : '( )'} '
+          isFocused && i == _selection.highlightedIndex,
+          '${_selection.value == component.options[i].value ? '(•)' : '( )'} '
           '${_optionText(component.options[i])}',
           disabled: component.options[i].disabled,
         ),
@@ -177,42 +196,35 @@ class CompactSingleSelect<T> extends StatefulFormField {
 /// Public state for [CompactSingleSelect].
 class CompactSingleSelectState<T>
     extends FormFieldState<CompactSingleSelect<T>> {
-  late T? _value = component.initialValue ?? _optionInitialValue();
-  late int _highlightedIndex = _initialHighlight(component.options, _value);
+  late final _selection = _SingleChoiceSelection<T>(
+    component.options,
+    component.initialValue,
+  );
   var _isExpanded = false;
 
   /// The current typed answer, or null when unanswered.
-  T? get value => _value;
+  T? get value => _selection.value;
 
   /// Whether the inline option list is currently expanded.
   bool get isExpanded => _isExpanded;
 
   /// The currently highlighted option index.
-  int get highlightedIndex => _highlightedIndex;
+  int get highlightedIndex => _selection.highlightedIndex;
 
   @override
-  T? readValue() => _value;
-
-  T? _optionInitialValue() {
-    for (final option in component.options) {
-      if (option.initiallySelected) {
-        return option.value;
-      }
-    }
-    return null;
-  }
+  T? readValue() => _selection.value;
 
   void _open() {
     setState(() {
       _isExpanded = true;
-      _highlightedIndex = _initialHighlight(component.options, _value);
+      _selection.resetHighlight(component.options);
     });
   }
 
   bool _handleKey(KeyboardEvent event) {
     if (_isClear(event)) {
       setState(() {
-        _value = null;
+        _selection.clear();
         _isExpanded = false;
       });
       return true;
@@ -235,24 +247,15 @@ class CompactSingleSelectState<T>
     }
     final delta = _movementDelta(event, horizontal: false);
     if (delta != null) {
-      final next = _nextEnabledIndex(
-        component.options,
-        _highlightedIndex,
-        delta,
-      );
-      if (next != _highlightedIndex) {
-        setState(() => _highlightedIndex = next);
-      }
+      setState(() => _selection.move(component.options, delta));
       return true;
     }
     if (_isActivation(event)) {
-      final index = _highlightedIndex;
-      if (index >= 0 && !component.options[index].disabled) {
-        setState(() {
-          _value = component.options[index].value;
+      setState(() {
+        if (_selection.activateHighlighted(component.options)) {
           _isExpanded = false;
-        });
-      }
+        }
+      });
       return true;
     }
     return false;
@@ -266,9 +269,9 @@ class CompactSingleSelectState<T>
       _isExpanded = false;
     }
     final theme = TuiTheme.of(context);
-    final selectedLabel = _value == null
+    final selectedLabel = _selection.value == null
         ? null
-        : _labelFor(component.options, _value as T);
+        : _labelFor(component.options, _selection.value as T);
     return FieldShell(
       label: component.label,
       focused: isFocused,
@@ -292,8 +295,8 @@ class CompactSingleSelectState<T>
               for (var i = 0; i < component.options.length; i++)
                 _optionLine(
                   theme,
-                  i == _highlightedIndex,
-                  '${_value == component.options[i].value ? '●' : '○'} '
+                  i == _selection.highlightedIndex,
+                  '${_selection.value == component.options[i].value ? '●' : '○'} '
                   '${_optionText(component.options[i])}',
                   disabled: component.options[i].disabled,
                 ),
@@ -360,43 +363,23 @@ class CheckboxGroupState<T> extends FormFieldState<CheckboxGroup<T>> {
   @override
   List<T>? readValue() => values;
 
-  List<T>? _initialValues() {
-    final seed = component.initialValues;
-    if (seed != null) {
-      return _deduplicated(seed);
-    }
-    final flagged = [
-      for (final option in component.options)
-        if (option.initiallySelected) option.value,
-    ];
-    return flagged.isEmpty ? null : _deduplicated(flagged);
-  }
+  List<T>? _initialValues() =>
+      _initialMultiValues(component.options, component.initialValues);
 
   void _toggleHighlighted() {
-    final index = _highlightedIndex;
-    if (index < 0 || component.options[index].disabled) {
-      return;
-    }
-    final value = component.options[index].value;
     final current = List<T>.of(_values ?? const []);
-    if (current.contains(value)) {
-      current.remove(value);
-      _feedback = null;
-      setState(() => _values = current);
-      return;
-    }
-
-    final maximum = component.maxSelections;
-    if (maximum != null && current.length >= maximum) {
-      _feedback =
-          'At most $maximum ${maximum == 1 ? 'selection' : 'selections'}.';
-      setState(() {});
-      return;
-    }
-
-    current.add(value);
-    _feedback = null;
-    setState(() => _values = current);
+    final result = _toggleMultiValue(
+      component.options,
+      _highlightedIndex,
+      current,
+      component.maxSelections,
+    );
+    setState(() {
+      if (result.changed) {
+        _values = current;
+      }
+      _feedback = result.feedback;
+    });
   }
 
   bool _handleKey(KeyboardEvent event) {
@@ -526,17 +509,8 @@ class CompactMultiSelectState<T> extends FormFieldState<CompactMultiSelect<T>> {
   @override
   List<T>? readValue() => values;
 
-  List<T>? _initialValues() {
-    final seed = component.initialValues;
-    if (seed != null) {
-      return _deduplicated(seed);
-    }
-    final flagged = [
-      for (final option in component.options)
-        if (option.initiallySelected) option.value,
-    ];
-    return flagged.isEmpty ? null : _deduplicated(flagged);
-  }
+  List<T>? _initialValues() =>
+      _initialMultiValues(component.options, component.initialValues);
 
   void _open() {
     setState(() {
@@ -554,25 +528,13 @@ class CompactMultiSelectState<T> extends FormFieldState<CompactMultiSelect<T>> {
   }
 
   void _toggleHighlighted() {
-    final index = _highlightedIndex;
-    if (index < 0 || component.options[index].disabled) {
-      return;
-    }
-    final value = component.options[index].value;
-    if (_temporaryValues.contains(value)) {
-      _temporaryValues.remove(value);
-      _feedback = null;
-    } else {
-      final maximum = component.maxSelections;
-      if (maximum != null && _temporaryValues.length >= maximum) {
-        _feedback =
-            'At most $maximum ${maximum == 1 ? 'selection' : 'selections'}.';
-      } else {
-        _temporaryValues.add(value);
-        _feedback = null;
-      }
-    }
-    setState(() {});
+    final result = _toggleMultiValue(
+      component.options,
+      _highlightedIndex,
+      _temporaryValues,
+      component.maxSelections,
+    );
+    setState(() => _feedback = result.feedback);
   }
 
   bool _handleKey(KeyboardEvent event) {
@@ -719,6 +681,61 @@ int? _checkedMaxSelections(int minSelections, int? maxSelections) {
     );
   }
   return maxSelections;
+}
+
+final class _MultiToggleResult {
+  const _MultiToggleResult({required this.changed, this.feedback});
+
+  final bool changed;
+  final String? feedback;
+}
+
+List<T>? _initialMultiValues<T>(
+  List<ChoiceOption<T>> options,
+  List<T>? explicitInitialValues,
+) {
+  if (explicitInitialValues != null) {
+    return _deduplicated(explicitInitialValues);
+  }
+  final flagged = [
+    for (final option in options)
+      if (option.initiallySelected) option.value,
+  ];
+  return flagged.isEmpty ? null : _deduplicated(flagged);
+}
+
+_MultiToggleResult _toggleMultiValue<T>(
+  List<ChoiceOption<T>> options,
+  int index,
+  List<T> values,
+  int? maxSelections,
+) {
+  if (index < 0 || options[index].disabled) {
+    return const _MultiToggleResult(changed: false);
+  }
+  final value = options[index].value;
+  if (values.contains(value)) {
+    values.remove(value);
+    return const _MultiToggleResult(changed: true);
+  }
+  if (maxSelections != null && values.length >= maxSelections) {
+    return _MultiToggleResult(
+      changed: false,
+      feedback:
+          'At most $maxSelections ${maxSelections == 1 ? 'selection' : 'selections'}.',
+    );
+  }
+  values.add(value);
+  return const _MultiToggleResult(changed: true);
+}
+
+T? _initiallySelectedValue<T>(List<ChoiceOption<T>> options) {
+  for (final option in options) {
+    if (option.initiallySelected) {
+      return option.value;
+    }
+  }
+  return null;
 }
 
 List<T> _deduplicated<T>(Iterable<T> values) {
