@@ -4,22 +4,47 @@ import '../core/form_action.dart';
 import '../core/form_controller.dart';
 import '../core/form_scope.dart';
 
+/// The horizontal extent of a [PaginatedForm] within the available width.
 enum PaginatedFormWidth {
+  /// 60% of the available width.
   compact(0.60),
+
+  /// 80% of the available width.
   wide(0.80),
+
+  /// The full available width.
   full(1.0);
 
   const PaginatedFormWidth(this.fraction);
 
+  /// The fraction of the available width this state occupies.
   final double fraction;
 }
 
+/// The fixed arrangement of a [PaginatedForm]'s header, page body, progress
+/// metadata, and pagination actions.
+///
+/// A structural theme selects layout only; it carries no color palette or
+/// color-theme selection. Colors come from the ambient [TuiThemeData].
 enum PaginatedFormStructureTheme {
+  /// A contained panel: rounded border, header, divided body, and a
+  /// right-aligned action row.
   cardShell,
+
+  /// The lowest-emphasis treatment: rules and text on the unpainted canvas.
   minimal,
+
+  /// Page content on the canvas with progress metadata in a side panel.
   summaryAside,
+
+  /// Step nodes above the body with a bottom action toolbar band.
   stepperHeader,
+
+  /// A dialog-like frame: surface fill, primary border, and centered
+  /// actions.
   modalFrame,
+
+  /// Filled primary and surface bands above and below a canvas body.
   inverseBands,
 }
 
@@ -77,8 +102,11 @@ class PaginatedForm extends StatefulComponent {
   /// owns one.
   final FormController? controller;
 
+  /// The horizontal extent of the form within the available width.
   final PaginatedFormWidth width;
 
+  /// The structural arrangement of the form's header, page body, progress
+  /// metadata, and pagination actions.
   final PaginatedFormStructureTheme structureTheme;
 
   @override
@@ -223,7 +251,13 @@ class _PaginatedFormState extends State<PaginatedForm> {
           Divider(color: theme.outline),
           _bodyArea(boundedHeight, padding: const EdgeInsets.only(top: 1)),
           Divider(color: theme.outline),
-          Row(children: [_backAction(), const Spacer(), _primaryAction()]),
+          Row(
+            children: [
+              _backAction(surface: FormActionSurface.canvas),
+              const Spacer(),
+              _primaryAction(surface: FormActionSurface.canvas),
+            ],
+          ),
         ],
       ),
     );
@@ -245,7 +279,10 @@ class _PaginatedFormState extends State<PaginatedForm> {
         Divider(color: theme.outlineVariant),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: _actionsRow(MainAxisAlignment.end),
+          child: _actionsRow(
+            MainAxisAlignment.end,
+            surface: FormActionSurface.canvas,
+          ),
         ),
       ],
     );
@@ -284,7 +321,7 @@ class _PaginatedFormState extends State<PaginatedForm> {
                 Text(
                   'PROGRESS',
                   style: TextStyle(
-                    color: theme.primary,
+                    color: theme.secondary,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -524,24 +561,30 @@ class _PaginatedFormState extends State<PaginatedForm> {
     );
   }
 
-  Component _actionsRow(MainAxisAlignment alignment) {
+  Component _actionsRow(
+    MainAxisAlignment alignment, {
+    FormActionSurface surface = FormActionSurface.surface,
+  }) {
     return Row(
       mainAxisAlignment: alignment,
       children: [
-        _backAction(),
+        _backAction(surface: surface),
         SizedBox(width: _isFirstPage ? 0 : 1),
-        _primaryAction(),
+        _primaryAction(surface: surface),
       ],
     );
   }
 
-  Component _backAction() {
+  Component _backAction({
+    FormActionSurface surface = FormActionSurface.surface,
+  }) {
     return SizedBox(
       width: _isFirstPage ? 0 : null,
       height: _isFirstPage ? 0 : null,
       child: ClipRect(
         child: FormAction(
           label: component.backLabel,
+          surface: surface,
           focusableWhen: () => !_isFirstPage,
           onActivated: () {
             if (!_isFirstPage) {
@@ -553,17 +596,21 @@ class _PaginatedFormState extends State<PaginatedForm> {
     );
   }
 
-  Component _primaryAction() {
+  Component _primaryAction({
+    FormActionSurface surface = FormActionSurface.surface,
+  }) {
     if (_isLastPage) {
       return FormAction(
         label: component.submitLabel,
         primary: true,
+        surface: surface,
         onActivated: _submit,
       );
     }
     return FormAction(
       label: component.nextLabel,
       primary: true,
+      surface: surface,
       onActivated: () => _goToPage(_pageIndex + 1),
     );
   }

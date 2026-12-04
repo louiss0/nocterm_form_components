@@ -3,6 +3,20 @@ import 'package:nocterm/nocterm.dart';
 import 'form_controller.dart';
 import 'form_scope.dart';
 
+/// The ambient surface a [FormAction] is rendered on.
+///
+/// Determines which `on*` foreground role the unfocused action text uses:
+/// [FormActionSurface.surface] pairs with `onSurface` on `surface`-filled
+/// regions, while [FormActionSurface.canvas] pairs with `onBackground` on
+/// the ordinary terminal canvas.
+enum FormActionSurface {
+  /// Rendered on a `surface`-filled region.
+  surface,
+
+  /// Rendered on the ordinary terminal canvas.
+  canvas,
+}
+
 /// A focusable form action such as Submit, Next, or Back.
 ///
 /// Actions participate in the same controller-managed traversal order as
@@ -17,6 +31,7 @@ class FormAction extends StatefulComponent {
     this.primary = false,
     this.standaloneFocused = true,
     this.focusableWhen,
+    this.surface = FormActionSurface.surface,
   });
 
   /// The visible text of the action.
@@ -31,7 +46,15 @@ class FormAction extends StatefulComponent {
   /// Whether the action is keyboard-focused when used outside any form.
   final bool standaloneFocused;
 
+  /// Optional predicate consulted during focus traversal. When it returns
+  /// false the action is skipped and cannot receive focus; when omitted the
+  /// action is always focusable.
   final bool Function()? focusableWhen;
+
+  /// The surface the action is rendered on. Selects the unfocused
+  /// foreground role: `onSurface` for [FormActionSurface.surface] or
+  /// `onBackground` for [FormActionSurface.canvas].
+  final FormActionSurface surface;
 
   @override
   State<FormAction> createState() => _FormActionState();
@@ -94,6 +117,15 @@ class _FormActionState extends State<FormAction> {
     }
   }
 
+  /// The unfocused foreground role paired with the action's surface:
+  /// `onBackground` on the canvas, `onSurface` on a surface fill.
+  Color _unfocusedForeground(TuiThemeData theme) {
+    return switch (component.surface) {
+      FormActionSurface.canvas => theme.onBackground,
+      FormActionSurface.surface => theme.onSurface,
+    };
+  }
+
   @override
   Component build(BuildContext context) {
     final theme = TuiTheme.of(context);
@@ -113,7 +145,7 @@ class _FormActionState extends State<FormAction> {
         style: TextStyle(
           color: focused
               ? (component.primary ? theme.onPrimary : theme.primary)
-              : theme.onSurface,
+              : _unfocusedForeground(theme),
           backgroundColor: focused && component.primary ? theme.primary : null,
           fontWeight: focused ? FontWeight.bold : FontWeight.normal,
         ),
