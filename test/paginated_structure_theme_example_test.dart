@@ -7,28 +7,22 @@ import '../example/paginated_structure_theme_example.dart';
 void main() {
   group('paginated structure theme example color axis', () {
     test('offers the six built-in Nocterm color themes', () {
-      expect(
-        paginatedStructureThemeColorThemes.map((entry) => entry.name),
-        [
-          'dark',
-          'light',
-          'nord',
-          'dracula',
-          'catppuccinMocha',
-          'gruvboxDark',
-        ],
-      );
-      expect(
-        paginatedStructureThemeColorThemes.map((entry) => entry.data),
-        [
-          TuiThemeData.dark,
-          TuiThemeData.light,
-          TuiThemeData.nord,
-          TuiThemeData.dracula,
-          TuiThemeData.catppuccinMocha,
-          TuiThemeData.gruvboxDark,
-        ],
-      );
+      expect(paginatedStructureColorThemes.map((entry) => entry.name), [
+        'dark',
+        'light',
+        'nord',
+        'dracula',
+        'catppuccinMocha',
+        'gruvboxDark',
+      ]);
+      expect(paginatedStructureColorThemes.map((entry) => entry.data), [
+        TuiThemeData.dark,
+        TuiThemeData.light,
+        TuiThemeData.nord,
+        TuiThemeData.dracula,
+        TuiThemeData.catppuccinMocha,
+        TuiThemeData.gruvboxDark,
+      ]);
     });
 
     test('resolves color theme names and rejects unknown names', () {
@@ -46,7 +40,7 @@ void main() {
     test(
       'the example form paints semantic roles from every ambient color theme',
       () async {
-        for (final entry in paginatedStructureThemeColorThemes) {
+        for (final entry in paginatedStructureColorThemes) {
           await testNocterm(
             'paginated example ${entry.name} color axis',
             size: const Size(100, 30),
