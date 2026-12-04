@@ -281,4 +281,58 @@ void main() {
       );
     });
   });
+
+  group('registration example themes', () {
+    test('offers the six built-in Nocterm color themes', () {
+      expect(registrationColorThemes.map((entry) => entry.name), [
+        'dark',
+        'light',
+        'nord',
+        'dracula',
+        'catppuccinMocha',
+        'gruvboxDark',
+      ]);
+      expect(registrationColorThemes.map((entry) => entry.data), [
+        TuiThemeData.dark,
+        TuiThemeData.light,
+        TuiThemeData.nord,
+        TuiThemeData.dracula,
+        TuiThemeData.catppuccinMocha,
+        TuiThemeData.gruvboxDark,
+      ]);
+    });
+
+    test('resolves color theme names and rejects unknown names', () {
+      expect(registrationColorThemeForName('nord'), same(TuiThemeData.nord));
+      expect(
+        registrationColorThemeForName('catppuccinMocha'),
+        same(TuiThemeData.catppuccinMocha),
+      );
+      expect(registrationColorThemeForName('neon'), isNull);
+    });
+
+    test('threads the structural and ambient themes into the app', () {
+      final app = buildRegistrationApp(
+        onRegister: (_) {},
+        structureTheme: PaginatedFormStructureTheme.cardShell,
+        colorTheme: TuiThemeData.nord,
+      );
+
+      expect(app.theme, TuiThemeData.nord);
+      final child = app.child;
+      expect(child, isA<RegistrationFormExample>());
+      expect(
+        (child! as RegistrationFormExample).structureTheme,
+        PaginatedFormStructureTheme.cardShell,
+      );
+    });
+
+    test('defaults to the dark ambient theme and minimal structure', () {
+      final app = buildRegistrationApp(onRegister: (_) {});
+
+      expect(app.theme, TuiThemeData.dark);
+      final child = app.child! as RegistrationFormExample;
+      expect(child.structureTheme, PaginatedFormStructureTheme.minimal);
+    });
+  });
 }

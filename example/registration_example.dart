@@ -19,20 +19,92 @@ const registrationTimezones = <String>[
   'Asia/Tokyo',
 ];
 
+/// The ambient color themes offered by the example's second CLI argument.
+///
+/// This is demonstration wiring only: the [PaginatedFormStructureTheme]
+/// selects the layout while the ambient [TuiThemeData] decides the semantic
+/// colors that structure consumes.
+const registrationColorThemes = <({String name, TuiThemeData data})>[
+  (name: 'dark', data: TuiThemeData.dark),
+  (name: 'light', data: TuiThemeData.light),
+  (name: 'nord', data: TuiThemeData.nord),
+  (name: 'dracula', data: TuiThemeData.dracula),
+  (name: 'catppuccinMocha', data: TuiThemeData.catppuccinMocha),
+  (name: 'gruvboxDark', data: TuiThemeData.gruvboxDark),
+];
+
+/// The CLI color-theme argument that defers palette selection to
+/// [NoctermApp]'s automatic terminal-brightness detection.
+const autoColorThemeName = 'auto';
+
+/// Returns the ambient color theme named [name], or null when [name] does not
+/// match one of [registrationColorThemes].
+TuiThemeData? registrationColorThemeForName(String name) {
+  for (final entry in registrationColorThemes) {
+    if (entry.name == name) {
+      return entry.data;
+    }
+  }
+  return null;
+}
+
+/// Builds the registration example app. [structureTheme] selects the
+/// [PaginatedForm] layout; [colorTheme] selects the ambient palette and
+/// defaults to [TuiThemeData.dark] — pass null explicitly to let
+/// [NoctermApp] auto-detect the terminal's brightness.
 NoctermApp buildRegistrationApp({
   required void Function(Registration registration) onRegister,
+  PaginatedFormStructureTheme structureTheme =
+      PaginatedFormStructureTheme.minimal,
+  TuiThemeData? colorTheme = TuiThemeData.dark,
 }) {
   return NoctermApp(
     title: 'Registration example',
-    theme: TuiThemeData.dark,
-    child: RegistrationFormExample(onRegister: onRegister),
+    theme: colorTheme,
+    child: RegistrationFormExample(
+      onRegister: onRegister,
+      structureTheme: structureTheme,
+    ),
   );
 }
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  final structureName = args.isEmpty ? 'minimal' : args[0];
+  final colorThemeName = args.length < 2 ? 'dark' : args[1];
+
+  PaginatedFormStructureTheme? structureTheme;
+  for (final value in PaginatedFormStructureTheme.values) {
+    if (value.name == structureName) {
+      structureTheme = value;
+    }
+  }
+
+  // autoColorThemeName keeps palette selection with NoctermApp's automatic
+  // terminal-brightness detection; any other name must resolve to a built-in
+  // color theme.
+  final TuiThemeData? colorTheme;
+  if (colorThemeName == autoColorThemeName) {
+    colorTheme = null;
+  } else {
+    colorTheme = registrationColorThemeForName(colorThemeName);
+  }
+
+  if (structureTheme == null ||
+      (colorThemeName != autoColorThemeName && colorTheme == null)) {
+    stderr.writeln(
+      'Usage: dart run example/registration_example.dart '
+      '[cardShell|minimal|summaryAside|stepperHeader|modalFrame|inverseBands] '
+      '[auto|dark|light|nord|dracula|catppuccinMocha|gruvboxDark]',
+    );
+    exitCode = 64;
+    return;
+  }
+
   Registration? registration;
   await runApp(
     buildRegistrationApp(
+      structureTheme: structureTheme,
+      colorTheme: colorTheme,
       onRegister: (value) {
         registration = value;
         shutdownApp();
@@ -166,10 +238,12 @@ class RegistrationFormExample extends StatefulComponent {
     super.key,
     required this.onRegister,
     this.onValidationFailure,
+    this.structureTheme = PaginatedFormStructureTheme.minimal,
   });
 
   final void Function(Registration registration) onRegister;
   final void Function(List<ZemaIssue> issues)? onValidationFailure;
+  final PaginatedFormStructureTheme structureTheme;
 
   @override
   State<RegistrationFormExample> createState() =>
@@ -211,6 +285,7 @@ class _RegistrationFormExampleState extends State<RegistrationFormExample> {
           RegistrationValidationSummary(issues: _issues),
           PaginatedForm(
             controller: _controller,
+            structureTheme: component.structureTheme,
             onSubmit: _handleSubmit,
             submitLabel: 'Register',
             pages: [

@@ -86,5 +86,5 @@ dart run example/questionnaire_example.dart paginated
 Run the paginated registration example with application-owned Zema validation:
 
 ```sh
-dart run example/registration_example.dart
+dart run example/registration_example.dart [cardShell|minimal|summaryAside|stepperHeader|modalFrame|inverseBands] [auto|dark|light|nord|dracula|catppuccinMocha|gruvboxDark]
 ```
