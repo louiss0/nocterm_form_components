@@ -65,7 +65,7 @@ Page content stays on the ordinary canvas; progress metadata moves to a side pan
 - Page header: `secondary` bold foreground on the canvas.
 - Page content: on the canvas.
 - Aside: `surface` fill with a rounded `outlineVariant` border (18 or 24 columns depending on form width).
-- Inside the aside, on `surface`: the `PROGRESS` label uses `secondary` bold foreground, the `█░ n/m` progress text uses `secondary`, and the step list follows the shared progress semantics — active step is a foreground-only `primary` marker (bold), completed is `success`, upcoming is `outline`.
+- Inside the aside, on `surface`: the `PROGRESS` label uses `secondary` bold foreground, the `█░ n/m` progress text uses `secondary`, and the step list follows the shared progress semantics — the whole active `'● title'` run uses `primary` foreground (bold), completed steps use `success`, upcoming steps use `outline`.
 - Separator and actions: on the canvas; actions use `FormActionSurface.canvas`.
 - The active step is deliberately a quiet foreground marker rather than a filled node: the aside is metadata that must not overwhelm the page fields.
 

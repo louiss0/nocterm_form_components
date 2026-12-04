@@ -4,22 +4,47 @@ import '../core/form_action.dart';
 import '../core/form_controller.dart';
 import '../core/form_scope.dart';
 
+/// The horizontal extent of a [PaginatedForm] within the available width.
 enum PaginatedFormWidth {
+  /// 60% of the available width.
   compact(0.60),
+
+  /// 80% of the available width.
   wide(0.80),
+
+  /// The full available width.
   full(1.0);
 
   const PaginatedFormWidth(this.fraction);
 
+  /// The fraction of the available width this state occupies.
   final double fraction;
 }
 
+/// The fixed arrangement of a [PaginatedForm]'s header, page body, progress
+/// metadata, and pagination actions.
+///
+/// A structural theme selects layout only; it carries no color palette or
+/// color-theme selection. Colors come from the ambient [TuiThemeData].
 enum PaginatedFormStructureTheme {
+  /// A contained panel: rounded border, header, divided body, and a
+  /// right-aligned action row.
   cardShell,
+
+  /// The lowest-emphasis treatment: rules and text on the unpainted canvas.
   minimal,
+
+  /// Page content on the canvas with progress metadata in a side panel.
   summaryAside,
+
+  /// Step nodes above the body with a bottom action toolbar band.
   stepperHeader,
+
+  /// A dialog-like frame: surface fill, primary border, and centered
+  /// actions.
   modalFrame,
+
+  /// Filled primary and surface bands above and below a canvas body.
   inverseBands,
 }
 
@@ -77,8 +102,11 @@ class PaginatedForm extends StatefulComponent {
   /// owns one.
   final FormController? controller;
 
+  /// The horizontal extent of the form within the available width.
   final PaginatedFormWidth width;
 
+  /// The structural arrangement of the form's header, page body, progress
+  /// metadata, and pagination actions.
   final PaginatedFormStructureTheme structureTheme;
 
   @override

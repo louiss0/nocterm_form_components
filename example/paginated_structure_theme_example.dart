@@ -9,20 +9,23 @@ import 'package:nocterm_form_components/nocterm_form_components.dart';
 /// This is demonstration wiring only: [PaginatedForm] selects a structural
 /// theme and a width state, while the ambient [TuiThemeData] decides the
 /// semantic colors those choices consume.
-const paginatedStructureThemeColorThemes =
-    <({String name, TuiThemeData data})>[
-      (name: 'dark', data: TuiThemeData.dark),
-      (name: 'light', data: TuiThemeData.light),
-      (name: 'nord', data: TuiThemeData.nord),
-      (name: 'dracula', data: TuiThemeData.dracula),
-      (name: 'catppuccinMocha', data: TuiThemeData.catppuccinMocha),
-      (name: 'gruvboxDark', data: TuiThemeData.gruvboxDark),
-    ];
+const paginatedStructureColorThemes = <({String name, TuiThemeData data})>[
+  (name: 'dark', data: TuiThemeData.dark),
+  (name: 'light', data: TuiThemeData.light),
+  (name: 'nord', data: TuiThemeData.nord),
+  (name: 'dracula', data: TuiThemeData.dracula),
+  (name: 'catppuccinMocha', data: TuiThemeData.catppuccinMocha),
+  (name: 'gruvboxDark', data: TuiThemeData.gruvboxDark),
+];
+
+/// The CLI color-theme argument that defers palette selection to
+/// [NoctermApp]'s automatic terminal-brightness detection.
+const autoColorThemeName = 'auto';
 
 /// Returns the ambient color theme named [name], or null when [name] does not
-/// match one of [paginatedStructureThemeColorThemes].
+/// match one of [paginatedStructureColorThemes].
 TuiThemeData? paginatedStructureColorThemeForName(String name) {
-  for (final entry in paginatedStructureThemeColorThemes) {
+  for (final entry in paginatedStructureColorThemes) {
     if (entry.name == name) {
       return entry.data;
     }
@@ -99,7 +102,7 @@ NoctermApp buildPaginatedStructureThemeExample({
 Future<void> main(List<String> args) async {
   final structureName = args.isEmpty ? 'cardShell' : args[0];
   final widthName = args.length < 2 ? 'wide' : args[1];
-  final colorThemeName = args.length < 3 ? 'auto' : args[2];
+  final colorThemeName = args.length < 3 ? autoColorThemeName : args[2];
 
   PaginatedFormStructureTheme? structureTheme;
   for (final value in PaginatedFormStructureTheme.values) {
@@ -115,10 +118,11 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  // 'auto' keeps the previous behavior: NoctermApp detects the terminal's
-  // brightness. Any other name must resolve to a built-in color theme.
+  // autoColorThemeName keeps the previous behavior: NoctermApp detects the
+  // terminal's brightness. Any other name must resolve to a built-in color
+  // theme.
   final TuiThemeData? colorTheme;
-  if (colorThemeName == 'auto') {
+  if (colorThemeName == autoColorThemeName) {
     colorTheme = null;
   } else {
     colorTheme = paginatedStructureColorThemeForName(colorThemeName);
@@ -126,7 +130,7 @@ Future<void> main(List<String> args) async {
 
   if (structureTheme == null ||
       width == null ||
-      (colorThemeName != 'auto' && colorTheme == null)) {
+      (colorThemeName != autoColorThemeName && colorTheme == null)) {
     stderr.writeln(
       'Usage: dart run example/paginated_structure_theme_example.dart '
       '[cardShell|minimal|summaryAside|stepperHeader|modalFrame|inverseBands] '

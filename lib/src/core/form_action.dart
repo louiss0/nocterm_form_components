@@ -46,6 +46,9 @@ class FormAction extends StatefulComponent {
   /// Whether the action is keyboard-focused when used outside any form.
   final bool standaloneFocused;
 
+  /// Optional predicate consulted during focus traversal. When it returns
+  /// false the action is skipped and cannot receive focus; when omitted the
+  /// action is always focusable.
   final bool Function()? focusableWhen;
 
   /// The surface the action is rendered on. Selects the unfocused
@@ -114,6 +117,15 @@ class _FormActionState extends State<FormAction> {
     }
   }
 
+  /// The unfocused foreground role paired with the action's surface:
+  /// `onBackground` on the canvas, `onSurface` on a surface fill.
+  Color _unfocusedForeground(TuiThemeData theme) {
+    return switch (component.surface) {
+      FormActionSurface.canvas => theme.onBackground,
+      FormActionSurface.surface => theme.onSurface,
+    };
+  }
+
   @override
   Component build(BuildContext context) {
     final theme = TuiTheme.of(context);
@@ -133,9 +145,7 @@ class _FormActionState extends State<FormAction> {
         style: TextStyle(
           color: focused
               ? (component.primary ? theme.onPrimary : theme.primary)
-              : component.surface == FormActionSurface.canvas
-              ? theme.onBackground
-              : theme.onSurface,
+              : _unfocusedForeground(theme),
           backgroundColor: focused && component.primary ? theme.primary : null,
           fontWeight: focused ? FontWeight.bold : FontWeight.normal,
         ),
