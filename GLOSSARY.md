@@ -39,3 +39,6 @@ The fixed arrangement of a paginated form's header, page body, progress metadata
 
 **Width state**:
 The horizontal extent chosen for a paginated form: compact, wide, or full, meaning 60%, 80%, or 100% of the available screen width.
+
+**Semantic color role**:
+A named color on the ambient color theme (`TuiThemeData`) that a structural theme applies to a structural region or metadata element — for example `surface` for a filled panel, `outline` for a separator, or `primary`/`onPrimary` as a paired foreground/background for a filled accent region. Structural themes choose where roles are used; the ambient color theme decides what each role looks like.
